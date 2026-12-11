@@ -1,0 +1,6 @@
+@CleanArch.WebAPI_HostAddress = http://localhost:5194
+
+GET {{CleanArch.WebAPI_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
