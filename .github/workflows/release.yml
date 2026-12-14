@@ -1,0 +1,51 @@
+name: Release
+
+# Đẩy tag dạng v1.2.3 để đóng gói và tạo GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # cần để tạo Release và đính kèm file
+
+jobs:
+  release:
+    name: Đóng gói và phát hành
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Test (không phát hành khi test hỏng)
+        run: dotnet test CleanArch.sln -c Release
+
+      - name: Build giao diện web (xuất vào wwwroot của WebAPI)
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Publish WebAPI
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          dotnet publish src/CleanArch.WebAPI -c Release -o publish -p:Version=$version
+
+      - name: Nén gói
+        shell: pwsh
+        run: Compress-Archive -Path publish/* -DestinationPath "KnowledgeVault-${{ github.ref_name }}-win.zip"
+
+      - name: Tạo GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: KnowledgeVault-${{ github.ref_name }}-win.zip
+          generate_release_notes: true
