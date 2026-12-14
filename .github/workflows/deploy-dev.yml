@@ -1,0 +1,104 @@
+name: Deploy Dev
+
+# Sau khi CI trên main xanh: build image, đẩy lên GHCR, SSH vào máy chủ dev rồi `docker compose up`.
+# Chưa chạy gì cho tới khi đặt biến repo DEV_DEPLOY_ENABLED=true (Settings > Secrets and variables > Actions > Variables).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/ai-local
+
+jobs:
+  image:
+    name: Build và đẩy image
+    if: >
+      vars.DEV_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    outputs:
+      sha_tag: ${{ steps.meta.outputs.sha_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - id: meta
+        run: |
+          echo "sha_tag=sha-$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+          # GHCR yêu cầu tên image chữ thường.
+          echo "IMAGE_LC=${IMAGE,,}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          tags: |
+            ${{ env.IMAGE_LC }}:dev
+            ${{ env.IMAGE_LC }}:${{ steps.meta.outputs.sha_tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Triển khai lên máy chủ dev
+    needs: image
+    runs-on: ubuntu-latest
+    environment:
+      name: dev
+      url: ${{ vars.DEV_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Chép docker-compose.yml lên server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEV_SSH_HOST }}
+          port: ${{ secrets.DEV_SSH_PORT || 22 }}
+          username: ${{ secrets.DEV_SSH_USER }}
+          key: ${{ secrets.DEV_SSH_KEY }}
+          source: docker-compose.yml
+          target: ${{ vars.DEV_DEPLOY_PATH }}
+
+      - name: Kéo image mới và khởi động lại
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API_IMAGE: ${{ format('ghcr.io/{0}/ai-local:{1}', github.repository_owner, needs.image.outputs.sha_tag) }}
+        with:
+          host: ${{ secrets.DEV_SSH_HOST }}
+          port: ${{ secrets.DEV_SSH_PORT || 22 }}
+          username: ${{ secrets.DEV_SSH_USER }}
+          key: ${{ secrets.DEV_SSH_KEY }}
+          envs: GHCR_USER,GHCR_TOKEN,API_IMAGE
+          script_stop: true
+          script: |
+            cd "${{ vars.DEV_DEPLOY_PATH }}"
+            test -f .env || { echo "Thiếu file .env trên server (xem .env.example)"; exit 1; }
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            export API_IMAGE="$(echo "$API_IMAGE" | tr '[:upper:]' '[:lower:]')"
+            docker compose pull api
+            docker compose up -d --remove-orphans
+            docker image prune -f

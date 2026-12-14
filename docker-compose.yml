@@ -1,0 +1,64 @@
+# Môi trường dev dùng chung: API + giao diện, SQL Server, Ollama.
+# Cấu hình bí mật nằm trong file .env cùng thư mục (tạo tay trên server, KHÔNG commit). Xem .env.example.
+services:
+  api:
+    image: ${API_IMAGE:-ghcr.io/phamcongdatt/ai-local:dev}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    env_file: .env
+    environment:
+      # Ghi đè các giá trị phụ thuộc mạng nội bộ của compose.
+      ConnectionStrings__DefaultConnection: "Server=db;Database=KnowledgeVault;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      Ai__Endpoint: http://ollama:11434
+      Storage__RootPath: /data/files        # .env có thể đang là đường dẫn Windows, ghi đè cho container
+      Ocr__TessdataPath: /app/tessdata
+      # Chưa có SSO/OIDC nên dev cần Development để dùng POST /api/auth/dev-token (ai gọi được cũng cấp được token admin: chỉ để mạng nội bộ).
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    volumes:
+      - kv-files:/data/files
+
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    volumes:
+      - kv-db:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - kv-ollama:/root/.ollama
+    # Máy dev có GPU NVIDIA: bỏ comment để dùng GPU.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  # Chạy một lần để tải model, xong thì thoát.
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on: [ollama]
+    restart: "no"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "until ollama list >/dev/null 2>&1; do sleep 2; done; ollama pull ${Ai__ChatModel:-qwen2.5:3b}; ollama pull ${Ai__EmbeddingModel:-bge-m3}"]
+
+volumes:
+  kv-files:
+  kv-db:
+  kv-ollama:

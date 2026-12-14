@@ -90,6 +90,20 @@ git push origin v0.1.0
 
 Gói release chỉ chứa ứng dụng; cần tự cấu hình biến môi trường (`.env` hoặc biến hệ thống), SQL Server và Ollama trên máy chạy.
 
+### Triển khai môi trường dev (Docker + SSH)
+
+[`deploy-dev.yml`](.github/workflows/deploy-dev.yml) chạy sau khi CI trên `main` xanh: build image từ [`Dockerfile`](Dockerfile) (API + giao diện), đẩy lên GHCR (`ghcr.io/<owner>/ai-local`), SSH vào máy chủ dev rồi chạy [`docker-compose.yml`](docker-compose.yml) gồm API, SQL Server và Ollama (tự tải model).
+
+Thiết lập một lần:
+
+1. **Máy chủ dev:** cài Docker + Docker Compose, tạo thư mục triển khai (ví dụ `/opt/knowledgevault`) và file `.env` trong đó theo `.env.example` (cần `MSSQL_SA_PASSWORD`, `Auth__Jwt__Key`, `Cors__AllowedOrigins__0` là địa chỉ truy cập thật của web).
+2. **GitHub, Settings > Secrets and variables > Actions:**
+   - Secrets: `DEV_SSH_HOST`, `DEV_SSH_USER`, `DEV_SSH_KEY` (khoá riêng), tuỳ chọn `DEV_SSH_PORT`.
+   - Variables: `DEV_DEPLOY_PATH` (thư mục ở bước 1), `DEV_URL` (địa chỉ web dev), và `DEV_DEPLOY_ENABLED=true` để bật workflow.
+3. Đẩy commit vào `main`, hoặc chạy tay workflow **Deploy Dev**.
+
+> Chưa có SSO/OIDC nên môi trường dev chạy `ASPNETCORE_ENVIRONMENT=Development` để dùng `POST /api/auth/dev-token`. Endpoint này cấp được token admin cho bất kỳ ai gọi tới, chỉ nên đặt máy chủ dev trong mạng nội bộ.
+
 ## Tài liệu
 
 - [Docs/SRS.md](Docs/SRS.md): đặc tả yêu cầu (mã `FR-*`, `NFR-*`).

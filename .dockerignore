@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/.vs/
+.git/
+.github/
+.env
+data/
+testdata/
+tessdata/
+graphify-out/
+src/CleanArch.WebAPI/wwwroot/
+TestResults/
