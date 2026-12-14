@@ -486,3 +486,9 @@ testdata/
 .claude/
 .agents/
 .codegraph/
+logs/
+data/
+tessdata/
+
+# Giao diện Angular build ra đây (web/angular.json)
+src/CleanArch.WebAPI/wwwroot/

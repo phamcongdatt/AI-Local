@@ -13,6 +13,9 @@ public static class DependencyInjection
         services.AddMediatR(c => c.RegisterServicesFromAssembly(assembly));
         services.AddValidatorsFromAssembly(assembly);
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<UseCases.Search.HybridSearchService>();
+        services.AddScoped<UseCases.Audit.AuditRecorder>();
         return services;
     }
 }

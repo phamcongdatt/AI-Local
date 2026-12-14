@@ -1,0 +1,39 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Options;
+
+namespace CleanArch.WebAPI.Security;
+
+public class AuthOptions
+{
+    public const string SectionName = "Auth";
+
+    [ValidateObjectMembers] public JwtOptions Jwt { get; set; } = new();
+    public SignedIdentityOptions SignedIdentity { get; set; } = new();
+}
+
+public class JwtOptions
+{
+    /// <summary>Khoá ký HS256, lấy từ biến môi trường <c>Auth__Jwt__Key</c>, tối thiểu 32 ký tự.</summary>
+    [Required, MinLength(32)] public string Key { get; set; } = "";
+    [Required] public string Issuer { get; set; } = "KnowledgeVault";
+    [Required] public string Audience { get; set; } = "KnowledgeVault";
+    [Range(1, 1440)] public int ExpiryMinutes { get; set; } = 60;
+}
+
+public class SignedIdentityOptions
+{
+    public const int MinSecretLength = 16;
+
+    /// <summary>keyId → secret của từng hệ thống ngoài (<c>Auth__SignedIdentity__Secrets__{keyId}</c>).</summary>
+    public Dictionary<string, string> Secrets { get; set; } = [];
+
+    [Range(1, 3600)] public int MaxSkewSeconds { get; set; } = 300;
+}
+
+public class AuthOptionsValidator : IValidateOptions<AuthOptions>
+{
+    public ValidateOptionsResult Validate(string? name, AuthOptions options) =>
+        options.SignedIdentity.Secrets.Any(s => s.Value.Length < SignedIdentityOptions.MinSecretLength)
+            ? ValidateOptionsResult.Fail($"Mỗi secret danh tính ký phải dài ít nhất {SignedIdentityOptions.MinSecretLength} ký tự.")
+            : ValidateOptionsResult.Success;
+}

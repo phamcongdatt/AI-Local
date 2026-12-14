@@ -1,0 +1,53 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { Session } from './models';
+
+const STORAGE_KEY = 'kv.session';
+
+/** Phiên đăng nhập lưu ở sessionStorage (mất khi đóng tab). Quyền thật luôn do server kiểm tra; cờ isAdmin chỉ để ẩn/hiện menu. */
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private readonly _session = signal<Session | null>(this.load());
+
+  readonly session = this._session.asReadonly();
+  readonly isLoggedIn = computed(() => this._session() !== null);
+  readonly isAdmin = computed(() => this._session()?.isAdmin === true);
+  readonly userKey = computed(() => this._session()?.userKey ?? '');
+  readonly principals = computed(() => this._session()?.principals ?? []);
+
+  get token(): string | null {
+    return this._session()?.token ?? null;
+  }
+
+  async devLogin(userKey: string, principals: string[], isAdmin: boolean): Promise<void> {
+    const res = await fetch('/api/auth/dev-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userKey, principals, isAdmin }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(body?.error ?? (res.status === 404
+        ? 'Đăng nhập thử chỉ bật ở môi trường Development.'
+        : `Đăng nhập thất bại (${res.status}).`));
+    }
+    const { token, expiresAt } = await res.json();
+    const session: Session = { token, expiresAt, userKey: userKey.trim().toLowerCase(), principals, isAdmin };
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    this._session.set(session);
+  }
+
+  logout(): void {
+    sessionStorage.removeItem(STORAGE_KEY);
+    this._session.set(null);
+  }
+
+  private load(): Session | null {
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      const s = raw ? (JSON.parse(raw) as Session) : null;
+      return s && new Date(s.expiresAt).getTime() > Date.now() ? { ...s, principals: s.principals ?? [] } : null;
+    } catch {
+      return null;
+    }
+  }
+}

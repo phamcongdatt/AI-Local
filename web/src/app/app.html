@@ -1,0 +1,28 @@
+@if (auth.isLoggedIn()) {
+  <div class="shell">
+    <aside class="side">
+      <div class="brand"><i class="pi pi-shield"></i><span>Knowledge Vault</span></div>
+      <nav>
+        <a routerLink="/ask" routerLinkActive="active"><i class="pi pi-comments"></i><span>Hỏi đáp</span></a>
+        @if (auth.isAdmin()) {
+          <div class="group">Quản trị</div>
+          <a routerLink="/documents" routerLinkActive="active"><i class="pi pi-file"></i><span>Tài liệu</span></a>
+          <a routerLink="/connectors" routerLinkActive="active"><i class="pi pi-sync"></i><span>Nguồn nạp</span></a>
+          <a routerLink="/acl" routerLinkActive="active"><i class="pi pi-users"></i><span>Phân quyền</span></a>
+          <a routerLink="/audit" routerLinkActive="active"><i class="pi pi-history"></i><span>Nhật ký</span></a>
+        }
+      </nav>
+      <div class="user" [title]="'Quyền xem tài liệu: ' + (auth.principals().join(', ') || 'chưa có nhóm nào')">
+        <div class="avatar">{{ auth.userKey().charAt(0).toUpperCase() }}</div>
+        <div class="who">
+          <strong>{{ auth.userKey() }}</strong>
+          <small>{{ auth.isAdmin() ? 'Quản trị viên' : 'Người dùng' }} · {{ auth.principals().length }} nhóm</small>
+        </div>
+        <button type="button" class="out" (click)="logout()" title="Đăng xuất" aria-label="Đăng xuất"><i class="pi pi-sign-out"></i></button>
+      </div>
+    </aside>
+    <main class="main"><router-outlet /></main>
+  </div>
+} @else {
+  <router-outlet />
+}

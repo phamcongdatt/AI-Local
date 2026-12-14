@@ -1,0 +1,65 @@
+export enum DocumentStatus { Pending = 0, Processing = 1, Done = 2, Failed = 3 }
+export enum ConnectorType { Manual = 0, WatchFolder = 1, Rest = 2, Imap = 3, DbView = 4, Csv = 5 }
+
+export interface Session {
+  token: string;
+  expiresAt: string;
+  userKey: string;
+  principals: string[];
+  isAdmin: boolean;
+}
+
+export interface SearchHit {
+  chunkId: number; documentId: number; documentTitle: string;
+  pageNumber: number | null; ordinal: number; snippet: string; score: number;
+}
+export interface SearchResult { page: number; pageSize: number; total: number; items: SearchHit[]; }
+export interface SearchFilterValue { connectorId?: number | null; mimeType?: string | null; from?: string | null; to?: string | null; }
+
+export interface AskSource {
+  index: number; documentId: number; documentTitle: string; pageNumber: number | null; ordinal: number; chunkId: number; snippet: string;
+}
+export type AskEvent =
+  | { type: 'session'; sessionId: number; text: string }
+  | { type: 'rewrite'; text: string }
+  | { type: 'mode'; text: string }
+  | { type: 'sources'; sources: AskSource[] }
+  | { type: 'token'; text: string }
+  | { type: 'cited'; cited: number[] }
+  | { type: 'error'; text: string }
+  | { type: 'done' };
+
+export interface DocumentListItem {
+  id: number; title: string; mimeType: string; fileSize: number; status: DocumentStatus; version: number;
+  connectorId: number; externalId: string | null; createdAt: string;
+}
+export interface DocumentPage { page: number; pageSize: number; total: number; items: DocumentListItem[]; }
+export interface DocumentDetail {
+  id: number; title: string; mimeType: string; fileSize: number; status: DocumentStatus; version: number; isCurrent: boolean;
+  chunkCount: number; lowConfidenceChunkCount: number; error: string | null;
+}
+export interface UploadResult { documentId: number; status: DocumentStatus; alreadyExisted: boolean; version: number; }
+
+export interface Connector {
+  id: number; name: string; type: ConnectorType; isEnabled: boolean; lastSyncAt: string | null;
+  configJson: string | null; webhookUrl: string | null; hasApiKey: boolean;
+}
+export interface CreatedConnector { id: number; apiKey: string | null; }
+export interface ConnectorSyncResult {
+  connectorId: number; scanned: number; ingested: number; skipped: number; failed: number; error: string | null;
+}
+
+export interface ConnectorRun {
+  id: number; startedAt: string; finishedAt: string; scanned: number; ingested: number; skipped: number; failed: number; error: string | null;
+}
+
+export interface UserPrincipals { userKey: string; principals: string[]; }
+
+export interface AuditLog { id: number; at: string; userKey: string; action: string; query: string | null; chunkIds: string; documentIds: string; }
+export interface AuditPage { page: number; pageSize: number; total: number; items: AuditLog[]; }
+
+export interface ChatSessionItem { id: number; title: string; lastActivityAt: string; }
+export interface ChatMessageItem {
+  id: number; role: 'user' | 'assistant'; content: string; sources: AskSource[]; isChat: boolean; createdAt: string;
+}
+export interface ChatSessionDetail { id: number; title: string; messages: ChatMessageItem[]; }

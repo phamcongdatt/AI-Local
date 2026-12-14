@@ -1,0 +1,159 @@
+using CleanArch.Application.Common;
+using CleanArch.Application.Interfaces;
+using CleanArch.Application.UseCases.Documents.DTOs;
+using CleanArch.Domain.Common;
+using CleanArch.Domain.Entities;
+using FluentValidation;
+using MediatR;
+
+namespace CleanArch.Application.UseCases.Documents.Commands;
+
+/// <param name="Content">Nội dung file; handler đọc hết rồi không giữ stream.</param>
+public record UploadDocumentCommand(
+    string FileName,
+    Stream Content,
+    string? Title = null,
+    long ConnectorId = Connector.ManualId,
+    string? ExternalId = null,
+    IReadOnlyList<string>? Acl = null) : IRequest<Result<UploadDocumentResultDto>>;
+
+public class UploadDocumentCommandValidator : AbstractValidator<UploadDocumentCommand>
+{
+    private const int MaxAclEntries = 100;
+
+    public UploadDocumentCommandValidator()
+    {
+        RuleFor(x => x.FileName).NotEmpty().MaximumLength(260)
+            .Must(name => FileTypes.GetMimeType(name) is not null)
+            .WithMessage($"Loại file không được hỗ trợ. Hỗ trợ: {string.Join(", ", FileTypes.SupportedExtensions)}.");
+        RuleFor(x => x.Content).NotNull();
+        RuleFor(x => x.Title).MaximumLength(500);
+        RuleFor(x => x.ExternalId).MaximumLength(256);
+        RuleFor(x => x.Acl!.Count).LessThanOrEqualTo(MaxAclEntries).When(x => x.Acl is not null);
+        RuleForEach(x => x.Acl).Must(PrincipalNormalizer.IsValid)
+            .WithMessage("Principal phải có dạng loại:giá-trị với loại là user, group hoặc role.");
+    }
+}
+
+public class UploadDocumentCommandHandler(
+    IRepository<Document> documents,
+    IRepository<IngestJob> jobs,
+    IRepository<Connector> connectors,
+    IRepository<DocumentAcl> acls,
+    IFileStore files,
+    IUnitOfWork uow,
+    IIngestSignal signal) : IRequestHandler<UploadDocumentCommand, Result<UploadDocumentResultDto>>
+{
+    public async Task<Result<UploadDocumentResultDto>> Handle(UploadDocumentCommand request, CancellationToken ct)
+    {
+        if (!await connectors.AnyAsync(c => c.Id == request.ConnectorId && c.IsEnabled, ct))
+            return Result<UploadDocumentResultDto>.Failure("Nguồn nạp không tồn tại hoặc đã bị tắt.");
+
+        // null = không đụng tới ACL hiện có; danh sách (kể cả rỗng) = thay toàn bộ ACL thủ công của tài liệu.
+        var acl = request.Acl is null ? null : PrincipalNormalizer.NormalizeAll(request.Acl);
+
+        var stored = await files.SaveAsync(request.Content, ct);
+        if (stored.Size == 0)
+            return Result<UploadDocumentResultDto>.Failure("File rỗng.");
+
+        // Cùng nguồn + cùng nội dung với một phiên bản đang hiệu lực → không tạo bản mới (idempotent).
+        var existing = await documents.FirstOrDefaultAsync(
+            d => d.ConnectorId == request.ConnectorId && d.ContentHash == stored.Hash && d.IsCurrent,
+            d => new { d.Id, d.Status, d.Version }, ct);
+        if (existing is not null)
+        {
+            if (acl is not null) await ReplaceManualAclAsync(existing.Id, acl, ct);
+
+            if (existing.Status != DocumentStatus.Failed)
+                return Result<UploadDocumentResultDto>.Success(
+                    new UploadDocumentResultDto(existing.Id, existing.Status, AlreadyExisted: true, existing.Version));
+
+            // Lần trước lỗi: cho xử lý lại.
+            var failed = await documents.GetByIdAsync(existing.Id, ct);
+            failed!.Status = DocumentStatus.Pending;
+            documents.Update(failed);
+            await jobs.AddAsync(new IngestJob { DocumentId = failed.Id }, ct);
+            await uow.SaveChangesAsync(ct);
+            signal.Notify();
+            return Result<UploadDocumentResultDto>.Success(
+                new UploadDocumentResultDto(failed.Id, DocumentStatus.Pending, AlreadyExisted: true, failed.Version));
+        }
+
+        var document = new Document
+        {
+            ConnectorId = request.ConnectorId,
+            ExternalId = request.ExternalId,
+            Title = string.IsNullOrWhiteSpace(request.Title) ? Path.GetFileNameWithoutExtension(request.FileName) : request.Title.Trim(),
+            ContentHash = stored.Hash,
+            FilePath = stored.Path,
+            MimeType = FileTypes.GetMimeType(request.FileName)!,
+            FileSize = stored.Size,
+            Acls = (acl ?? []).Select(p => new DocumentAcl { Principal = p, Source = AclSource.Manual }).ToList()
+        };
+
+        // Cùng ExternalId nhưng nội dung khác → phiên bản mới, bản đang hiệu lực trở thành bản cũ.
+        var previousId = request.ExternalId is null
+            ? null
+            : await documents.FirstOrDefaultAsync(
+                d => d.ConnectorId == request.ConnectorId && d.ExternalId == request.ExternalId && d.IsCurrent,
+                d => (long?)d.Id, ct);
+        var previous = previousId is { } id ? await documents.GetByIdAsync(id, ct) : null;
+
+        if (previous is null)
+            await AddNewDocumentAsync(document, ct);
+        else
+            await AddNewVersionAsync(previous, document, ct);
+
+        signal.Notify();
+        return Result<UploadDocumentResultDto>.Success(
+            new UploadDocumentResultDto(document.Id, document.Status, AlreadyExisted: false, document.Version));
+    }
+
+    private Task ReplaceManualAclAsync(long documentId, IReadOnlyList<string> principals, CancellationToken ct) =>
+        uow.ExecuteInTransactionAsync(async token =>
+        {
+            await acls.DeleteWhereAsync(a => a.DocumentId == documentId && a.Source == AclSource.Manual, token);
+            await acls.AddRangeAsync(principals.Select(p =>
+                new DocumentAcl { DocumentId = documentId, Principal = p, Source = AclSource.Manual }), token);
+            await uow.SaveChangesAsync(token);
+        }, ct);
+
+    private async Task AddNewDocumentAsync(Document document, CancellationToken ct)
+    {
+        await documents.AddAsync(document, ct);
+        await jobs.AddAsync(new IngestJob { Document = document }, ct);
+        await uow.SaveChangesAsync(ct);
+    }
+
+    private Task AddNewVersionAsync(Document previous, Document document, CancellationToken ct) =>
+        uow.ExecuteInTransactionAsync(async token =>
+        {
+            // Hạ bản cũ xuống trước rồi mới thêm bản mới, vì index duy nhất chỉ tính các bản IsCurrent.
+            previous.IsCurrent = false;
+            documents.Update(previous);
+            await CancelPendingJobsAsync(previous.Id, token);
+            await uow.SaveChangesAsync(token);
+
+            document.Version = previous.Version + 1;
+            document.PreviousVersionId = previous.Id;
+            await documents.AddAsync(document, token);
+            await jobs.AddAsync(new IngestJob { Document = document }, token);
+            await uow.SaveChangesAsync(token);
+        }, ct);
+
+    /// <summary>Job còn chờ của bản cũ không còn ý nghĩa (đã có bản mới) nên đóng lại, đỡ tốn tài nguyên.</summary>
+    private async Task CancelPendingJobsAsync(long documentId, CancellationToken ct)
+    {
+        var pendingIds = await jobs.ListAsync(
+            j => j.DocumentId == documentId && j.State == IngestJobState.Pending,
+            j => j.Id, j => j.Id, skip: 0, take: 100, ct);
+        foreach (var id in pendingIds)
+        {
+            var job = await jobs.GetByIdAsync(id, ct);
+            if (job is null) continue;
+            job.State = IngestJobState.Failed;
+            job.Error = "Đã có phiên bản mới hơn của tài liệu.";
+            jobs.Update(job);
+        }
+    }
+}

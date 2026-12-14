@@ -15,6 +15,12 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
                 errors = ex.Errors.Select(e => new { e.PropertyName, e.ErrorMessage })
             });
         }
+        catch (BadHttpRequestException ex)
+        {
+            // Ví dụ 413 khi request vượt giới hạn upload.
+            ctx.Response.StatusCode = ex.StatusCode;
+            await ctx.Response.WriteAsJsonAsync(new { error = "Yêu cầu không hợp lệ hoặc vượt giới hạn kích thước." });
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Lỗi không xử lý");

@@ -1,0 +1,48 @@
+.shell { display: flex; min-height: 100vh; }
+
+.side {
+  position: sticky; top: 0; align-self: flex-start; height: 100vh; width: 248px; flex: none;
+  display: flex; flex-direction: column; padding: 1.25rem .85rem;
+  background: var(--kv-side); color: var(--kv-side-text);
+}
+.brand {
+  display: flex; align-items: center; gap: .6rem; padding: .25rem .65rem 1.5rem;
+  color: #fff; font-weight: 700; font-size: 1.05rem; letter-spacing: -.01em;
+  i { font-size: 1.3rem; color: #8b93ff; }
+}
+nav { display: flex; flex-direction: column; gap: .2rem; flex: 1; }
+.group { padding: 1rem .75rem .35rem; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #6c7391; }
+nav a {
+  display: flex; align-items: center; gap: .7rem; padding: .6rem .75rem; border-radius: 9px;
+  color: var(--kv-side-text); text-decoration: none; font-weight: 550; transition: background .15s, color .15s;
+  i { font-size: 1rem; width: 1.1rem; text-align: center; }
+  &:hover { background: rgba(255, 255, 255, .06); color: #fff; }
+  &.active { background: var(--kv-primary); color: #fff; box-shadow: 0 4px 12px rgba(79, 70, 229, .4); }
+}
+
+.user {
+  display: flex; align-items: center; gap: .65rem; padding: .75rem; margin-top: 1rem;
+  background: rgba(255, 255, 255, .05); border-radius: 12px;
+}
+.avatar {
+  flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  background: #8b93ff; color: #161a2e; font-weight: 700;
+}
+.who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25;
+  strong { color: #fff; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small { font-size: .74rem; }
+}
+.out { background: none; border: 0; color: var(--kv-side-text); cursor: pointer; padding: .4rem; border-radius: 8px;
+  &:hover { background: rgba(255, 255, 255, .1); color: #fff; } }
+
+.main { flex: 1; min-width: 0; }
+
+@media (max-width: 800px) {
+  .shell { flex-direction: column; }
+  .side { position: static; width: 100%; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: .6rem .75rem; gap: .5rem; }
+  .brand { padding: 0; span { display: none; } }
+  nav { flex-direction: row; flex-wrap: wrap; flex: 1; }
+  nav a span { display: none; }
+  .group, .who { display: none; }
+  .user { margin: 0; padding: .35rem; }
+}
