@@ -137,6 +137,38 @@ public class ConversationMemoryTests
     public void Parse_TakesFirstLine_OrFallsBack(string? output, string expected) =>
         Assert.Equal(expected, QueryRewritePrompt.Parse(output, "gốc"));
 
+    [Theory]
+    [InlineData("Câu hỏi mới không phù hợp với hội thoại đã cho, do đó giữ nguyên câu hỏi từ hội thoại:")]
+    [InlineData("Giữ nguyên câu hỏi")]
+    [InlineData("Câu hỏi đã viết lại:")]
+    public void Parse_ModelExplanation_FallsBackToOriginal(string output) =>
+        Assert.Equal("1 + 1 bằng mấy", QueryRewritePrompt.Parse(output, "1 + 1 bằng mấy"));
+
+    [Theory]
+    [InlineData("còn tháng 11?", true)]
+    [InlineData("Vậy phòng IT thì sao?", true)]
+    [InlineData("tháng 11", true)]
+    [InlineData("1 + 1 bằng mấy", false)]
+    [InlineData("Lương tháng 10 của phòng IT là bao nhiêu?", false)]
+    [InlineData("quy trình xin nghỉ phép năm gồm những bước nào", false)]
+    public void NeedsRewrite_OnlyForShortOrFollowUpQuestions(string question, bool expected) =>
+        Assert.Equal(expected, QueryRewritePrompt.NeedsRewrite(question));
+
+    [Fact]
+    public async Task SelfContainedQuestion_WithHistory_IsNotRewritten()
+    {
+        using var h = await HarnessWithDoc();
+        var chat = new RoutingChat("không dùng");
+        var handler = Handler(h, chat);
+        var id = (await Ask(handler, "lương tháng 10 phòng IT")).Single(e => e.Type == "session").SessionId!.Value;
+
+        var events = await Ask(handler, "1 + 1 bằng mấy", id);
+
+        Assert.Empty(chat.RewritePrompts);
+        Assert.DoesNotContain(events, e => e.Type == "rewrite");
+        Assert.Contains("CÂU HỎI: 1 + 1 bằng mấy", string.Join("\n", chat.StreamCalls.Last().Select(m => m.Content)));
+    }
+
     [Fact]
     public void Clean_RemovesCitations_AndTruncates()
     {

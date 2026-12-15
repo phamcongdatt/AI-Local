@@ -8,11 +8,16 @@ namespace CleanArch.Infrastructure.Ai;
 
 public class OllamaChatModel(IChatClient client, ILogger<OllamaChatModel> logger) : IChatModel
 {
+    /// <summary>Nhiệt độ thấp để model ít chọn token hiếm, tránh chèn chữ Hán/Hàn/Nhật giữa câu tiếng Việt.</summary>
+    private const float Temperature = 0.2f;
+
+    private static readonly ChatOptions Options = new() { Temperature = Temperature };
+
     public async Task<Result<string>> CompleteAsync(IReadOnlyList<ChatTurn> messages, CancellationToken ct = default)
     {
         try
         {
-            var response = await client.GetResponseAsync(ToMessages(messages), cancellationToken: ct);
+            var response = await client.GetResponseAsync(ToMessages(messages), Options, ct);
             return Result<string>.Success(response.Text);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
@@ -25,7 +30,7 @@ public class OllamaChatModel(IChatClient client, ILogger<OllamaChatModel> logger
     public async IAsyncEnumerable<string> StreamAsync(
         IReadOnlyList<ChatTurn> messages, [EnumeratorCancellation] CancellationToken ct = default)
     {
-        await foreach (var update in client.GetStreamingResponseAsync(ToMessages(messages), cancellationToken: ct))
+        await foreach (var update in client.GetStreamingResponseAsync(ToMessages(messages), Options, ct))
         {
             if (!string.IsNullOrEmpty(update.Text))
                 yield return update.Text;

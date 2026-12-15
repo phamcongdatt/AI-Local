@@ -1,6 +1,6 @@
 # Tiến độ — Knowledge Vault
 
-Cập nhật: 15/12/2026 (lần 6). Đối chiếu theo mã yêu cầu trong [SRS.md](SRS.md).
+Cập nhật: 15/12/2026 (lần 7). Đối chiếu theo mã yêu cầu trong [SRS.md](SRS.md).
 
 **Quy ước trạng thái:** ✅ đã làm và có test · 🟡 làm một phần · ⬜ chưa làm.
 "Đã làm" nghĩa là có code và test đơn vị đạt (244/244); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
@@ -108,7 +108,10 @@ Chưa chạy bước nghiệm thu nào trên môi trường thật.
 
 ## Môi trường dev (máy Windows, Docker Compose)
 - Chạy `.\scripts\deploy-dev.ps1` (build image `kv-test:local`, `docker compose up -d`, chờ `/health`); `-NoBuild` chỉ khởi động lại. Giao diện web nằm sẵn trong image, phục vụ tại `http://localhost:8080` và `http://<IP LAN>:8080` (đã mở firewall cổng 8080).
-- Cấu hình trong `.env` (không commit): `MSSQL_SA_PASSWORD`, `API_IMAGE`, `Ai__ChatModel` (đang đặt `qwen2.5:7b` để thử, nên quay lại `qwen2.5:3b`).
+- Cấu hình trong `.env` (không commit): `MSSQL_SA_PASSWORD`, `API_IMAGE`, `Ai__ChatModel` (đang đặt `qwen2.5:7b`; đã xoá `qwen2.5:3b` khỏi Ollama để tiết kiệm dung lượng).
+- **Model chat đang dùng `qwen2.5:7b`** (Ollama chỉ giữ trong RAM 5 phút sau lần hỏi cuối rồi tự giải phóng; câu đầu sau lúc rảnh phải nạp lại khoảng 30–60 giây). Giá trị mặc định trong `docker-compose.yml`, `AiOptions.cs`, `.env.example`, `README.md` đã đổi sang `qwen2.5:7b` (15/12/2026) cho khớp môi trường dev; máy mới không có `.env` sẽ tải 7B (~4,7 GB). **Lỗi đã biết:** 7B thi thoảng chèn chữ Hán/Hàn/Nhật giữa câu tiếng Việt (đo 15/12: 1/3 câu thử, chèn "忽略" rồi sinh tiếp một lượt hội thoại tiếng Trung). Nguyên nhân nằm ở model sinh văn bản (Qwen đa ngôn ngữ), không phải OCR; `OllamaChatModel` hiện không đặt `temperature` hay tuỳ chọn nào. Chưa sửa.
+- Cả 3 container có `restart: unless-stopped`; Docker Desktop **chưa bật** tự khởi động cùng Windows nên sau khi mở máy phải mở Docker Desktop bằng tay.
+- Truy cập từ máy khác qua `http://<IP LAN>:8080`: máy dev trả 200 đầy đủ (đo lúc 15/12); một máy khác báo "không tìm thấy trang", chưa rõ nguyên nhân (nghi chặn mạng/client isolation, khác mạng con hoặc trình duyệt ép https), chờ thông báo lỗi chính xác.
 - Môi trường production và workflow `deploy-prod.yml` **chưa làm**; `deploy-dev.yml` (SSH tới server) chưa chạy lần nào vì chưa có server và secrets `DEV_SSH_*`.
 
 ## Vấn đề đã biết khi chạy thử
@@ -119,6 +122,9 @@ Chưa chạy bước nghiệm thu nào trên môi trường thật.
 - **WebAPI tự áp dụng mọi migration chưa chạy khi khởi động** (`MigrateDatabaseAsync`), nên lần chạy tới sẽ tạo luôn `ChatSessions`, `ChatMessages` và `ConnectorRuns` nếu chưa có.
 - **Chưa kiểm chứng ngoài test đơn vị:** câu "hi" không còn trích dẫn tài liệu, câu "Lương tháng 10 của phòng IT" trả lời được, viết lại câu nối tiếp bằng model 3B. Nếu câu lương vẫn "không tìm thấy", dùng nút Tìm kiếm để xem đoạn nào được trả về, rồi kiểm tra tài liệu lương đã nạp xong, đủ quyền và cách chia đoạn.
 
+## Sự cố CI đã xử lý
+- Commit `71f2a82` làm `AskQuery.cs` hỏng cú pháp (dòng 43–48) nên CI báo CS1002/CS1001; đã sửa ở commit `567637f`, build Release và 244/244 test đạt cục bộ. Chưa xác nhận CI xanh trên GitHub.
+
 ## Việc kế tiếp (đề xuất)
 1. Tắt WebAPI, chạy `ng build` vào `wwwroot`, chạy lại để áp dụng migration `AddConnectorRuns` và `AddChatSessions`; thử chat thật (hỏi, tải lại trang, đổi phiên, câu nối tiếp) và nghiệm thu AC-01 với bộ tài liệu mẫu (kho hiện có 16 tài liệu).
 2. Nối `ng build` vào `dotnet publish`.
@@ -126,5 +132,5 @@ Chưa chạy bước nghiệm thu nào trên môi trường thật.
 4. Bộ câu hỏi mẫu, script đánh giá, test prompt injection, đo hiệu năng (AC-03, 04, 06, 08).
 5. SSO/OIDC thay dev-token, sau khi chốt câu hỏi mở số 4 (SRS mục 9.2).
 6. Cập nhật SRS (FR-ASK-004, AC-04) cho khớp hành vi trò chuyện không phân loại riêng; thêm yêu cầu phiên chat vào SRS.
-7. Sửa câu xã giao trả sai "không tìm thấy": khi nhánh RAG ra "không tìm thấy" hoặc không có trích dẫn, gọi thêm một lần prompt xã giao ngắn không kèm đoạn trích (đã đề xuất, chờ duyệt); quay lại `qwen2.5:3b` trong `.env`.
+7. Sửa câu xã giao trả sai "không tìm thấy": khi nhánh RAG ra "không tìm thấy" hoặc không có trích dẫn, gọi thêm một lần prompt xã giao ngắn không kèm đoạn trích (đã đề xuất, chờ duyệt). Thử `qwen2.5:7b` trên dev: đáp xã giao đúng hơn nhưng 30–110 giây mỗi câu trong 8 GB RAM của WSL; cần quyết định giữ 7B hay thêm RAM/GPU.
 8. Tóm tắt phiên dài, bộ nhớ giữa các phiên; cân nhắc model 7B hoặc GPU để giảm độ trễ và tăng chất lượng viết lại câu hỏi.

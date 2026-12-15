@@ -10,7 +10,7 @@ public class AiOptions
     public string Endpoint { get; set; } = "http://localhost:11434";
 
     [Required]
-    public string ChatModel { get; set; } = "qwen2.5:3b";
+    public string ChatModel { get; set; } = "qwen2.5:7b";
 
     [Required]
     public string EmbeddingModel { get; set; } = "bge-m3";

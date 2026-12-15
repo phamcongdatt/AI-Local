@@ -42,7 +42,7 @@ Docs/                       SRS.md (yêu cầu), TIEN_DO.md (tiến độ)
 
 1. **Model AI**
    ```bash
-   ollama pull qwen2.5:3b
+   ollama pull qwen2.5:7b
    ollama pull bge-m3
    ```
 2. **Cấu hình:** sao chép `.env.example` thành `.env` rồi sửa (không commit file này). Tối thiểu cần `ConnectionStrings__DefaultConnection` và `Auth__Jwt__Key` (chuỗi bí mật đủ dài). Ý nghĩa từng biến có ghi chú ngay trong `.env.example`.

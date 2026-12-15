@@ -11,7 +11,7 @@ public static class ChatPrompt
 {
     /// <summary>Một prompt duy nhất tự phân biệt xã giao / hỏi tài liệu / kiến thức chung, không cần lần gọi model phân loại riêng.</summary>
     private const string ReplySystemPrompt =
-        "Bạn là trợ lý của Knowledge Vault, hệ thống tra cứu tài liệu nội bộ của công ty. Bạn chưa có tài liệu nào trong cuộc trò chuyện này.\n" +
+        "Bạn là trợ lý của Knowledge Vault, hệ thống tra cứu tài liệu nội bộ của công ty. Bạn chưa có tài liệu nào trong cuộc trò chuyện này. Luôn trả lời hoàn toàn bằng tiếng Việt.\n" +
         "Phân loại câu của người dùng rồi trả lời theo đúng một trường hợp:\n" +
         "1) Chào hỏi, chúc tụng, cảm ơn, tạm biệt, trò chuyện xã giao, hỏi về chính bạn: đáp thân thiện bằng tiếng Việt, tối đa 2 câu ngắn.\n" +
         "2) Câu hỏi về thông tin, quy định, quy trình, số liệu, nội dung có thể nằm trong tài liệu của công ty: " +

@@ -56,7 +56,7 @@ services:
     restart: "no"
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["/bin/sh", "-c", "until ollama list >/dev/null 2>&1; do sleep 2; done; ollama pull ${Ai__ChatModel:-qwen2.5:3b}; ollama pull ${Ai__EmbeddingModel:-bge-m3}"]
+    entrypoint: ["/bin/sh", "-c", "until ollama list >/dev/null 2>&1; do sleep 2; done; ollama pull ${Ai__ChatModel:-qwen2.5:7b}; ollama pull ${Ai__EmbeddingModel:-bge-m3}"]
 
 volumes:
   kv-files:
