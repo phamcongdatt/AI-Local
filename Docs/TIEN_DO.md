@@ -1,9 +1,9 @@
 # Tiến độ — Knowledge Vault
 
-Cập nhật: 15/12/2026 (lần 7). Đối chiếu theo mã yêu cầu trong [SRS.md](SRS.md).
+Cập nhật: 15/12/2026 (lần 8). Đối chiếu theo mã yêu cầu trong [SRS.md](SRS.md).
 
 **Quy ước trạng thái:** ✅ đã làm và có test · 🟡 làm một phần · ⬜ chưa làm.
-"Đã làm" nghĩa là có code và test đơn vị đạt (244/244); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
+"Đã làm" nghĩa là có code và test đơn vị đạt (254/254); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
 
 ## Tổng quan
 
@@ -38,7 +38,7 @@ Cập nhật: 15/12/2026 (lần 7). Đối chiếu theo mã yêu cầu trong [SR
 | FR-ASK-001…003 | ✅ | Prompt RAG, trích dẫn `[n]`, SSE. Mỗi nguồn kèm đoạn trích nguyên văn (tối đa 500 ký tự); chỉ trả nguồn thực sự được trích, model không trích số nào thì không có nguồn |
 | FR-ASK-004 | 🟡 | **Đã đổi so với SRS:** câu xã giao nhận diện sẵn (danh sách) trả lời ngay, không tìm tài liệu. Câu khác: tìm lai trước; không có đoạn nào thì gọi model **một lần** với prompt gộp (xã giao / "không tìm thấy" / kiến thức chung, không kèm đoạn trích); có đoạn thì đi nhánh RAG, câu trả lời không có trích dẫn được coi là xã giao và không kèm nguồn. Đã bỏ lần gọi phân loại CHAT/DOCS. Cần cập nhật lại SRS cho khớp |
 | (mới) trò chuyện | 🟡 | Model 3B trên CPU vẫn trả "không tìm thấy" cho câu xã giao ngoài danh sách khi kho đã có tài liệu (đo trên dev: 18 đoạn). Câu xã giao nhận diện sẵn 2,5–6 giây; câu qua RAG 16–45 giây. Đã thử `qwen2.5:7b`: đáp xã giao đúng hơn nhưng chậm 30–110 giây, thi thoảng lẫn tiếng Hàn, không dùng được với 8 GB RAM của WSL |
-| (mới) nhớ ngữ cảnh | ✅ | 6 tin gần nhất của phiên (bỏ `[n]`, không chứa đoạn trích tài liệu) → viết lại câu nối tiếp thành câu độc lập trước khi tìm; lỗi thì dùng câu gốc. Giao diện hiện "Đã hiểu câu hỏi là…". **Chưa có:** tóm tắt phiên dài, bộ nhớ giữa các phiên |
+| (mới) nhớ ngữ cảnh | ✅ | 6 tin gần nhất của phiên (bỏ `[n]`, không chứa đoạn trích tài liệu) → viết lại câu nối tiếp thành câu độc lập trước khi tìm; lỗi thì dùng câu gốc. Giao diện hiện "Đã hiểu câu hỏi là…". **Từ lần 8:** chỉ viết lại câu có vẻ nối tiếp (bắt đầu bằng "còn", "vậy", "thế", "thì", "nó", "đó"… hoặc ≤ 3 từ), và bỏ kết quả nếu model trả lời giải thích thay vì in câu hỏi (xem "Vấn đề đã biết"). **Chưa có:** tóm tắt phiên dài, bộ nhớ giữa các phiên |
 
 ### Phiên trò chuyện (chat) — ngoài SRS
 | Hạng mục | Trạng thái | Ghi chú |
@@ -115,6 +115,8 @@ Chưa chạy bước nghiệm thu nào trên môi trường thật.
 - Môi trường production và workflow `deploy-prod.yml` **chưa làm**; `deploy-dev.yml` (SSH tới server) chưa chạy lần nào vì chưa có server và secrets `DEV_SSH_*`.
 
 ## Vấn đề đã biết khi chạy thử
+- **Hỏi "1 + 1 bằng mấy" trong phiên có lịch sử bị trả "câu hỏi không liên quan đến đoạn trích" (đã sửa 15/12, chờ chạy thử lại trên dev):** bước viết lại câu hỏi để model 7B trả lời giải thích ("Câu hỏi mới không phù hợp với hội thoại…:"), `Parse` lấy nguyên dòng đó làm câu hỏi nên model RAG không hề thấy câu gốc. Đã sửa: `NeedsRewrite` bỏ qua câu đã đầy đủ ý, `Parse` loại đầu ra giải thích, thêm quy tắc 4b trong prompt RAG (câu kiến thức chung → từ chối lịch sự, không nói "không tìm thấy"). Heuristic từ nối tiếp có thể bỏ sót câu nối tiếp dài không bắt đầu bằng từ trong danh sách (`FollowUpStarters`).
+- **7B lẫn chữ Hán/Hàn/Nhật (đã giảm, chưa đo lại):** đã đặt `temperature = 0.2` trong `OllamaChatModel` và đổi prompt thành "luôn trả lời hoàn toàn bằng tiếng Việt". Cần thử lại vài câu trên dev (ví dụ "Viết 3 câu giới thiệu về công ty phần mềm tại Việt Nam"); nếu còn lẫn thì thêm lọc ký tự CJK rồi gọi lại model một lần. Không liên quan OCR.
 - **Trang trắng khi mở cổng 8080 (đã sửa):** route fallback `MapFallbackToFile` khớp trước nên `UseStaticFiles` bị bỏ qua, file `main-*.js` nhận về `index.html`. Fallback giờ loại đường dẫn có dấu chấm.
 - **Lỗi 401 khi chạy WebAPI bằng profile `https`:** proxy của Angular gọi `http://localhost:5194`, bị `UseHttpsRedirection` chuyển 307 sang `https://localhost:7169`; trình duyệt bỏ header `Authorization` khi chuyển hướng khác origin nên mọi request có xác thực trả 401 (đăng nhập dev-token vẫn thành công). Cách tránh: chạy `dotnet run --launch-profile http`. **Đã sửa:** `Program.cs` chỉ bật `UseHttpsRedirection()` khi không phải Development.
 - **Phục vụ bản build mới:** WebAPI đang chạy từ trước khi build có thể trả `index.html` thay cho file JS mới (trang trắng); tắt và chạy lại bằng `dotnet run --launch-profile http`.
@@ -123,7 +125,7 @@ Chưa chạy bước nghiệm thu nào trên môi trường thật.
 - **Chưa kiểm chứng ngoài test đơn vị:** câu "hi" không còn trích dẫn tài liệu, câu "Lương tháng 10 của phòng IT" trả lời được, viết lại câu nối tiếp bằng model 3B. Nếu câu lương vẫn "không tìm thấy", dùng nút Tìm kiếm để xem đoạn nào được trả về, rồi kiểm tra tài liệu lương đã nạp xong, đủ quyền và cách chia đoạn.
 
 ## Sự cố CI đã xử lý
-- Commit `71f2a82` làm `AskQuery.cs` hỏng cú pháp (dòng 43–48) nên CI báo CS1002/CS1001; đã sửa ở commit `567637f`, build Release và 244/244 test đạt cục bộ. Chưa xác nhận CI xanh trên GitHub.
+- Commit `71f2a82` làm `AskQuery.cs` hỏng cú pháp (dòng 43–48) nên CI báo CS1002/CS1001; đã sửa ở commit `567637f`, build Release và 244/244 test đạt cục bộ (254/254 sau lần 8). Chưa xác nhận CI xanh trên GitHub. Nhánh `master` mới được push lên `origin/master` (15/12); remote chỉ có `main` nên chưa có pull request `master` → `main`.
 
 ## Việc kế tiếp (đề xuất)
 1. Tắt WebAPI, chạy `ng build` vào `wwwroot`, chạy lại để áp dụng migration `AddConnectorRuns` và `AddChatSessions`; thử chat thật (hỏi, tải lại trang, đổi phiên, câu nối tiếp) và nghiệm thu AC-01 với bộ tài liệu mẫu (kho hiện có 16 tài liệu).
