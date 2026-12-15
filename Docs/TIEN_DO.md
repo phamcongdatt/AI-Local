@@ -1,9 +1,9 @@
 # Tiến độ — Knowledge Vault
 
-Cập nhật: 14/12/2026 (lần 5). Đối chiếu theo mã yêu cầu trong [SRS.md](SRS.md).
+Cập nhật: 15/12/2026 (lần 6). Đối chiếu theo mã yêu cầu trong [SRS.md](SRS.md).
 
 **Quy ước trạng thái:** ✅ đã làm và có test · 🟡 làm một phần · ⬜ chưa làm.
-"Đã làm" nghĩa là có code và test đơn vị đạt (234/234); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
+"Đã làm" nghĩa là có code và test đơn vị đạt (244/244); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
 
 ## Tổng quan
 
@@ -13,7 +13,7 @@ Cập nhật: 14/12/2026 (lần 5). Đối chiếu theo mã yêu cầu trong [SR
 | 4 | Connector: khung `IConnector`, watch folder, REST + API key + webhook | ✅ |
 | 5 | API quản trị connector (FR-CON-008) | ✅ log lần chạy, sửa/xoá, audit; **cần áp dụng migration `AddConnectorRuns`** |
 | 6 | Giao diện web Angular + WebAPI phục vụ bản build | 🟡 xong phần quản trị và làm lại giao diện; còn SSO/OIDC, nối build vào publish |
-| 7 | Trợ lý biết giao tiếp xã giao (chào hỏi, hỏi về trợ lý) ngoài tra cứu tài liệu | ✅ xem mục ASK; từ lần 5 phân loại **trước** khi tìm tài liệu |
+| 7 | Trợ lý biết giao tiếp xã giao (chào hỏi, hỏi về trợ lý) ngoài tra cứu tài liệu | 🟡 xem mục ASK; từ lần 6 **bỏ bước phân loại riêng**, model tự phân biệt trong cùng lần gọi; câu xã giao khi kho đã có tài liệu còn trả sai "không tìm thấy" |
 | 8 | Giao diện chat kiểu ChatGPT, lưu phiên và lịch sử trên server (ngoài SRS) | ✅ code xong; **cần áp dụng migration `AddChatSessions`**, chưa chạy thử thật |
 | 9 | Nhớ ngữ cảnh hội thoại trong phiên (viết lại câu hỏi nối tiếp) (ngoài SRS) | ✅ code xong, chưa chạy thử với Ollama; chưa có tóm tắt phiên dài, chưa nhớ giữa các phiên |
 
@@ -36,8 +36,8 @@ Cập nhật: 14/12/2026 (lần 5). Đối chiếu theo mã yêu cầu trong [SR
 | FR-SRC-001…004 | ✅ | Tìm lai bằng RRF, lọc ACL ở một cổng `IChunkSearch`. Từ khoá 2 ký tự vẫn được giữ nếu là số ("10") hoặc viết tắt in hoa ("IT"). **Còn hạn chế:** ứng viên từ khoá lấy 500 đoạn đầu theo `Id`, chưa theo độ liên quan (kho lớn có thể cắt mất đoạn đúng) |
 | FR-SRC-005 | 🟡 | Phân trang, lọc nguồn/loại file, lọc theo ngày (giao diện chỉ áp dụng cho nút Tìm kiếm; API hỏi đáp chưa nhận tham số ngày) |
 | FR-ASK-001…003 | ✅ | Prompt RAG, trích dẫn `[n]`, SSE. Mỗi nguồn kèm đoạn trích nguyên văn (tối đa 500 ký tự); chỉ trả nguồn thực sự được trích, model không trích số nào thì không có nguồn |
-| FR-ASK-004 | 🟡 | **Đã đổi so với SRS:** phân loại CHAT/DOCS bằng model **trước** khi tìm tài liệu (câu dài trên 80 ký tự bỏ qua bước này). Câu xã giao trò chuyện bằng prompt riêng, không tìm tài liệu, không kèm nguồn; câu hỏi tài liệu không có căn cứ vẫn trả "không tìm thấy" (AC-04 giữ nguyên với câu hỏi tài liệu). Cần cập nhật lại SRS cho khớp |
-| (mới) trò chuyện | 🟡 | Model 3B trả lời xã giao còn gượng. Mỗi câu mất ~18–36 giây trên CPU, câu nối tiếp thêm một lần gọi model để viết lại câu hỏi |
+| FR-ASK-004 | 🟡 | **Đã đổi so với SRS:** câu xã giao nhận diện sẵn (danh sách) trả lời ngay, không tìm tài liệu. Câu khác: tìm lai trước; không có đoạn nào thì gọi model **một lần** với prompt gộp (xã giao / "không tìm thấy" / kiến thức chung, không kèm đoạn trích); có đoạn thì đi nhánh RAG, câu trả lời không có trích dẫn được coi là xã giao và không kèm nguồn. Đã bỏ lần gọi phân loại CHAT/DOCS. Cần cập nhật lại SRS cho khớp |
+| (mới) trò chuyện | 🟡 | Model 3B trên CPU vẫn trả "không tìm thấy" cho câu xã giao ngoài danh sách khi kho đã có tài liệu (đo trên dev: 18 đoạn). Câu xã giao nhận diện sẵn 2,5–6 giây; câu qua RAG 16–45 giây. Đã thử `qwen2.5:7b`: đáp xã giao đúng hơn nhưng chậm 30–110 giây, thi thoảng lẫn tiếng Hàn, không dùng được với 8 GB RAM của WSL |
 | (mới) nhớ ngữ cảnh | ✅ | 6 tin gần nhất của phiên (bỏ `[n]`, không chứa đoạn trích tài liệu) → viết lại câu nối tiếp thành câu độc lập trước khi tìm; lỗi thì dùng câu gốc. Giao diện hiện "Đã hiểu câu hỏi là…". **Chưa có:** tóm tắt phiên dài, bộ nhớ giữa các phiên |
 
 ### Phiên trò chuyện (chat) — ngoài SRS
@@ -106,7 +106,13 @@ Chưa chạy bước nghiệm thu nào trên môi trường thật.
 | AC-07 | 🟡 | Khung `IConnector` cho phép thêm connector không sửa lõi; chưa thêm connector CSV để chứng minh |
 | AC-08 | ⬜ | Đo thời gian nạp, độ trễ hỏi đáp, RAM đỉnh (KV-071) |
 
+## Môi trường dev (máy Windows, Docker Compose)
+- Chạy `.\scripts\deploy-dev.ps1` (build image `kv-test:local`, `docker compose up -d`, chờ `/health`); `-NoBuild` chỉ khởi động lại. Giao diện web nằm sẵn trong image, phục vụ tại `http://localhost:8080` và `http://<IP LAN>:8080` (đã mở firewall cổng 8080).
+- Cấu hình trong `.env` (không commit): `MSSQL_SA_PASSWORD`, `API_IMAGE`, `Ai__ChatModel` (đang đặt `qwen2.5:7b` để thử, nên quay lại `qwen2.5:3b`).
+- Môi trường production và workflow `deploy-prod.yml` **chưa làm**; `deploy-dev.yml` (SSH tới server) chưa chạy lần nào vì chưa có server và secrets `DEV_SSH_*`.
+
 ## Vấn đề đã biết khi chạy thử
+- **Trang trắng khi mở cổng 8080 (đã sửa):** route fallback `MapFallbackToFile` khớp trước nên `UseStaticFiles` bị bỏ qua, file `main-*.js` nhận về `index.html`. Fallback giờ loại đường dẫn có dấu chấm.
 - **Lỗi 401 khi chạy WebAPI bằng profile `https`:** proxy của Angular gọi `http://localhost:5194`, bị `UseHttpsRedirection` chuyển 307 sang `https://localhost:7169`; trình duyệt bỏ header `Authorization` khi chuyển hướng khác origin nên mọi request có xác thực trả 401 (đăng nhập dev-token vẫn thành công). Cách tránh: chạy `dotnet run --launch-profile http`. **Đã sửa:** `Program.cs` chỉ bật `UseHttpsRedirection()` khi không phải Development.
 - **Phục vụ bản build mới:** WebAPI đang chạy từ trước khi build có thể trả `index.html` thay cho file JS mới (trang trắng); tắt và chạy lại bằng `dotnet run --launch-profile http`.
 - Build WebAPI bị khoá file nếu tiến trình WebAPI đang chạy; tắt trước khi `dotnet build`. (Cách tránh khi chỉ cần kiểm tra biên dịch: `dotnet build -c Release`.)
@@ -119,5 +125,6 @@ Chưa chạy bước nghiệm thu nào trên môi trường thật.
 3. Chọn ứng viên từ khoá theo độ liên quan thay vì 500 đoạn đầu theo `Id`; hiệu chỉnh `MinSemanticScore`, `AskContextChunks` bằng bộ câu hỏi mẫu.
 4. Bộ câu hỏi mẫu, script đánh giá, test prompt injection, đo hiệu năng (AC-03, 04, 06, 08).
 5. SSO/OIDC thay dev-token, sau khi chốt câu hỏi mở số 4 (SRS mục 9.2).
-6. Cập nhật SRS (FR-ASK-004, AC-04) cho khớp hành vi phân loại trước và trò chuyện; thêm yêu cầu phiên chat vào SRS.
-7. Tóm tắt phiên dài, bộ nhớ giữa các phiên; cân nhắc model 7B hoặc GPU để giảm độ trễ và tăng chất lượng viết lại câu hỏi.
+6. Cập nhật SRS (FR-ASK-004, AC-04) cho khớp hành vi trò chuyện không phân loại riêng; thêm yêu cầu phiên chat vào SRS.
+7. Sửa câu xã giao trả sai "không tìm thấy": khi nhánh RAG ra "không tìm thấy" hoặc không có trích dẫn, gọi thêm một lần prompt xã giao ngắn không kèm đoạn trích (đã đề xuất, chờ duyệt); quay lại `qwen2.5:3b` trong `.env`.
+8. Tóm tắt phiên dài, bộ nhớ giữa các phiên; cân nhắc model 7B hoặc GPU để giảm độ trễ và tăng chất lượng viết lại câu hỏi.
