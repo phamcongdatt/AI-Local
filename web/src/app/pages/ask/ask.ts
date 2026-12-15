@@ -84,8 +84,9 @@ const MAX_COMPOSER_ROWS = 6;
                     </p>
                     @if (showPermissionHint(m)) {
                       <p class="muted">
-                        Không có tài liệu nào bạn được xem khớp với câu hỏi. Nhóm hiện tại của bạn:
-                        <span class="mono">{{ principalsText() }}</span>.
+                        Chưa trả lời được từ tài liệu. Có thể kho chưa có thông tin này, bạn chưa có quyền xem tài liệu liên quan,
+                        hoặc câu hỏi chưa đủ cụ thể: hãy nêu rõ tên tài liệu hoặc nội dung cần biết, hoặc dùng nút Tìm kiếm để xem đoạn nào khớp.
+                        Nhóm hiện tại của bạn: <span class="mono">{{ principalsText() }}</span>.
                       </p>
                     }
                     @if (citedSources(m); as srcs) {

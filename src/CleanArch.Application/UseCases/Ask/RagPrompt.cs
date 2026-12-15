@@ -22,6 +22,8 @@ public static partial class RagPrompt
         "2. Mỗi ý lấy từ đoạn trích phải kèm chỉ số nguồn dạng [1], [2] đúng với đoạn đó; chỉ dùng con số trong ngoặc vuông, không ghi tên tài liệu thay cho chỉ số.\n" +
         "3. Nếu câu hỏi chung về một chủ đề hoặc một tài liệu (ví dụ \"thông tin về lương\", \"cho tôi biết về tài liệu X\"), " +
         "hãy tóm tắt ngắn gọn các ý liên quan trong những đoạn trích, nêu rõ ý nào thuộc tài liệu nào, và bỏ qua đoạn không liên quan.\n" +
+        "3b. Nếu người dùng chỉ nói muốn hỏi về một tài liệu hay chủ đề mà chưa nêu câu hỏi cụ thể (ví dụ \"tôi muốn hỏi về tài liệu X\"): " +
+        "tóm tắt ngắn gọn tài liệu đó từ các đoạn trích kèm chỉ số nguồn, rồi mời người dùng nêu câu hỏi cụ thể; không trả lời \"không tìm thấy\".\n" +
         "4. Nếu câu của người dùng chỉ là chào hỏi, chúc tụng, cảm ơn hoặc trò chuyện xã giao: " +
         "đáp thân thiện tối đa 2 câu, không dùng nội dung đoạn trích và không kèm chỉ số nguồn.\n" +
         "4b. Nếu là câu kiến thức chung hay đời sống không liên quan tài liệu công ty (toán đơn giản, địa lý, lịch sử, giải thích khái niệm...): " +

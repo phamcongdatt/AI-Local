@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace CleanArch.Application.Common;
 
 /// <summary>Chuẩn hoá văn bản tiếng Việt cho tìm từ khoá: chữ thường, bỏ dấu, tách từ.</summary>
-public static class TextNormalizer
+public static partial class TextNormalizer
 {
     /// <summary>Từ ngắn hơn ngưỡng này (là, về, gì...) bị bỏ vì khớp gần như mọi đoạn.</summary>
     public const int MinTermLength = 3;
@@ -51,7 +52,7 @@ public static class TextNormalizer
     {
         "cho", "toi", "thong", "tin", "tai", "lieu", "van", "ban", "noi", "dung", "cua", "cac", "nhung", "nhu", "the", "nao",
         "bao", "nhieu", "hay", "can", "muon", "biet", "xem", "tim", "giup", "khong", "duoc", "voi", "trong", "khi", "neu",
-        "nay", "anh", "chi", "em", "oi", "gi"
+        "nay", "anh", "chi", "em", "oi", "gi", "hoi"
     };
 
     /// <summary>Bỏ từ hỏi chung chung; nếu câu chỉ toàn từ chung thì giữ nguyên để vẫn tìm được gì đó.</summary>
@@ -60,6 +61,18 @@ public static class TextNormalizer
         var specific = terms.Where(t => !GenericTerms.Contains(RemoveDiacritics(t).ToLowerInvariant())).ToList();
         return specific.Count > 0 ? specific : terms;
     }
+
+    /// <summary>
+    /// Chữ đứng trước một chữ số lẻ ("hsk 3", "điều 5") được ghép liền ("hsk3", "điều5") vì tài liệu thường viết liền;
+    /// số lẻ một ký tự bị <see cref="Tokenize"/> bỏ nên nếu không ghép thì mất ý nghĩa quyết định của câu hỏi.
+    /// </summary>
+    public static IReadOnlyList<string> JoinSingleDigits(string text) =>
+        SingleDigitAfterWord().Matches(text.Normalize(NormalizationForm.FormC))
+            .Select(m => (m.Groups[1].Value + m.Groups[2].Value).ToLowerInvariant())
+            .Distinct().ToList();
+
+    [GeneratedRegex(@"(?<![\p{L}\d])(\p{L}{2,})\s+(\d)(?![\p{L}\d])")]
+    private static partial Regex SingleDigitAfterWord();
 
     private static bool IsMeaningful(string raw) =>
         raw.Length >= MinTermLength
