@@ -17,7 +17,7 @@ public class AskTests
     {
         using var h = new SearchHarness();
         await h.AddDocument("Mật", ["group:giam-doc"], ("lương giám đốc là 100 triệu", [1, 0, 0]));
-        var chat = new FakeChatModel();
+        var chat = new FakeChatModel(RagPrompt.NotFoundAnswer); // model theo chỉ dẫn: hỏi tài liệu mà không có đoạn trích thì "không tìm thấy"
 
         var r = await new AskQueryHandler(h.Hybrid(), chat, h.Audit()).Handle(new AskQuery("lương giám đốc", P), default);
 
@@ -26,7 +26,7 @@ public class AskTests
         Assert.Equal(RagPrompt.NotFoundAnswer, r.Value.Answer);
         Assert.Empty(r.Value.Sources);
         Assert.False(r.Value.IsChat);
-        Assert.DoesNotContain("lương giám đốc là 100 triệu", PromptText(chat)); // chỉ có lần phân loại câu hỏi, không có đoạn trích
+        Assert.DoesNotContain("lương giám đốc là 100 triệu", PromptText(chat)); // model chỉ nhận câu hỏi, không có đoạn trích
     }
 
     [Fact]
@@ -113,8 +113,7 @@ public class AskTests
         var events = await Collect(new AskStreamQueryHandler(h.Hybrid(), chat, h.Audit()), new AskStreamQuery("quy định", P));
 
         Assert.DoesNotContain("quy định mật", PromptText(chat));
-        Assert.DoesNotContain(events, e => e.Type == "mode");
-        Assert.Equal(RagPrompt.NotFoundAnswer, events.Single(e => e.Type == "token").Text);
+        Assert.All(events.Where(e => e.Type == "sources"), e => Assert.Empty(e.Sources!));
         Assert.Equal("done", events[^1].Type);
     }
 

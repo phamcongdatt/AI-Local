@@ -48,19 +48,13 @@ public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, 
             SearchPolicy.AskContextChunks, ct, SearchPolicy.AskMaxChunksPerDocument, focusOnKeywordHits: true);
         var hits = outcome.Hits;
 
-        // Chỉ khi tìm kiếm không cho bằng chứng mạnh mới nhờ model phân loại; đoạn tìm được không bao giờ đưa vào nhánh chat.
-        if (!outcome.HasStrongEvidence && await ChatPrompt.IsSmallTalkAsync(chat, request.Question, ct))
-        {
-            await foreach (var e in SmallTalkAsync(request, ct)) yield return e;
-            yield break;
-        }
-
         await audit.RecordAsync(request.UserKey, AuditActions.Ask, request.Question,
             hits.Select(h => h.ChunkId), hits.Select(h => h.DocumentId), ct);
 
+        // Không có đoạn nào được phép: một lần gọi duy nhất, không kèm đoạn trích (xã giao đáp ngắn, hỏi tài liệu thì "không tìm thấy").
         if (hits.Count == 0)
         {
-            foreach (var e in NotFoundEvents()) yield return e;
+            await foreach (var e in NoDocumentsReplyAsync(request.Question, request.History, ct)) yield return e;
             yield break;
         }
 
@@ -108,6 +102,32 @@ public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, 
     {
         var rewritten = await chat.CompleteAsync(QueryRewritePrompt.Build(history, question), ct);
         return rewritten.IsSuccess ? QueryRewritePrompt.Parse(rewritten.Value, question) : question;
+    }
+
+    /// <summary>Giữ phần đầu câu trả lời tới khi biết có phải "không tìm thấy" hay là lời xã giao, rồi mới phát sự kiện.</summary>
+    private async IAsyncEnumerable<AskStreamEvent> NoDocumentsReplyAsync(string question, IReadOnlyList<ChatTurn>? history,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var pending = new StringBuilder();
+        var decided = false;
+        await foreach (var token in chat.StreamAsync(ChatPrompt.BuildReply(question, history), ct))
+        {
+            if (decided)
+            {
+                yield return AskStreamEvent.OfToken(token);
+                continue;
+            }
+
+            pending.Append(token);
+            if (RagPrompt.NotFoundAnswer.StartsWith(pending.ToString().TrimStart(), StringComparison.OrdinalIgnoreCase)) continue;
+            decided = true;
+            yield return AskStreamEvent.OfMode(ChatMode);
+            yield return AskStreamEvent.OfSources([]);
+            yield return AskStreamEvent.OfToken(pending.ToString());
+        }
+
+        if (decided) yield return AskStreamEvent.Done;
+        else foreach (var e in NotFoundEvents()) yield return e;
     }
 
     private async IAsyncEnumerable<AskStreamEvent> SmallTalkAsync(AskStreamQuery request, [EnumeratorCancellation] CancellationToken ct)

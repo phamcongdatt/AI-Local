@@ -29,26 +29,23 @@ public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditR
             SearchPolicy.AskContextChunks, ct, SearchPolicy.AskMaxChunksPerDocument, focusOnKeywordHits: true);
         var hits = outcome.Hits;
 
-        // Chỉ khi tìm kiếm không cho bằng chứng mạnh mới nhờ model phân loại; đoạn tìm được không bao giờ đưa vào nhánh chat.
-        if (!outcome.HasStrongEvidence && await ChatPrompt.IsSmallTalkAsync(chat, request.Question, ct))
-            return await SmallTalkAsync(request, ct);
-
         await audit.RecordAsync(request.UserKey, AuditActions.Ask, request.Question,
             hits.Select(h => h.ChunkId), hits.Select(h => h.DocumentId), ct);
 
-        // Không có đoạn nào được phép: không bao giờ đưa tài liệu cho model (FR-ASK-004).
-        if (hits.Count == 0) return NotFound;
+        // Không có đoạn nào được phép: không bao giờ đưa tài liệu cho model (FR-ASK-004). Một lần gọi duy nhất, không kèm
+        // đoạn trích: xã giao thì đáp ngắn, hỏi thông tin tài liệu thì model trả đúng câu "không tìm thấy".
+        if (hits.Count == 0) return await NoDocumentsReplyAsync(request.Question, ct);
 
         var completed = await chat.CompleteAsync(RagPrompt.Build(request.Question, hits), ct);
         if (!completed.IsSuccess)
             return Result<AskAnswerDto>.Failure("Không thể tạo câu trả lời lúc này. Vui lòng thử lại sau.");
 
-        var answer = completed.Value!.Trim();
-
-        // Model tự kết luận không đủ thông tin: không hiển thị các nguồn không liên quan như thể là căn cứ.
+        var answer = completed.Value!.Trim();ự kết luận không đủ thông tin: không hiển thị các nguồn không liên quan như thể là căn cứ.
         if (answer.StartsWith(RagPrompt.NotFoundAnswer, StringComparison.OrdinalIgnoreCase)) return NotFound;
 
-        return Result<AskAnswerDto>.Success(new AskAnswerDto(answer, Found: true, RagPrompt.KeepCited(answer, RagPrompt.ToSources(hits))));
+     
+
+        // Model t   return Result<AskAnswerDto>.Success(new AskAnswerDto(answer, Found: true, RagPrompt.KeepCited(answer, RagPrompt.ToSources(hits))));
     }
 
     private static Result<AskAnswerDto> NotFound =>
@@ -66,5 +63,14 @@ public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditR
         return reply.IsSuccess && !string.IsNullOrWhiteSpace(reply.Value)
             ? Result<AskAnswerDto>.Success(new AskAnswerDto(reply.Value.Trim(), Found: false, [], IsChat: true))
             : NotFound;
+    }
+
+    /// <summary>Không có đoạn trích: model tự phân biệt xã giao với câu hỏi tài liệu ngay trong một lần trả lời.</summary>
+    private async Task<Result<AskAnswerDto>> NoDocumentsReplyAsync(string question, CancellationToken ct)
+    {
+        var result = await ChatReplyAsync(question, ct);
+        return result.IsSuccess && result.Value!.Answer.StartsWith(RagPrompt.NotFoundAnswer, StringComparison.OrdinalIgnoreCase)
+            ? NotFound
+            : result;
     }
 }

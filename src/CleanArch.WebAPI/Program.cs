@@ -100,6 +100,8 @@ app.MapControllers();
 app.MapHealthChecks("/health");
 
 // Route phía client của Angular (F5 tại /documents...) trả index.html; đường dẫn API/health không bao giờ rơi vào đây.
-app.MapFallbackToFile("{*path:regex(^(?!api/|health|openapi).*$)}", "index.html");
+// Đường dẫn có dấu chấm (main-*.js, styles-*.css...) là file tĩnh: nếu fallback khớp trước thì UseStaticFiles bị bỏ qua
+// (endpoint đã khớp) và trình duyệt nhận index.html thay cho file, giao diện trắng trang.
+app.MapFallbackToFile("{*path:regex(^(?!api/|health|openapi)[^.]*$)}", "index.html");
 
 app.Run();
