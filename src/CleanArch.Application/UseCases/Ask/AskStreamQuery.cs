@@ -37,7 +37,7 @@ public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, 
 
         // Câu nối tiếp ("còn tháng 11?") phải thành câu độc lập thì mới tìm đúng tài liệu.
         var question = request.Question;
-        if (request.History is { Count: > 0 } history)
+        if (request.History is { Count: > 0 } history && QueryRewritePrompt.NeedsRewrite(request.Question))
         {
             question = await RewriteAsync(history, request.Question, ct);
             if (question != request.Question) yield return AskStreamEvent.OfRewrite(question);
