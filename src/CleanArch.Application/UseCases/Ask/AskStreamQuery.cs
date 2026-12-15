@@ -85,7 +85,7 @@ public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, 
         }
 
         // Nguồn đã gửi trước khi có câu trả lời nên báo thêm nguồn nào thực sự được trích.
-        var cited = RagPrompt.CitedIndexes(answer.ToString());
+        var cited = RagPrompt.ResolveCited(answer.ToString(), hits.Count, outcome.HasStrongEvidence);
         if (cited.Count > 0) yield return AskStreamEvent.OfCited(cited);
         yield return AskStreamEvent.Done;
     }

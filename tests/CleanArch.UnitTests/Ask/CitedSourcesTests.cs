@@ -40,6 +40,32 @@ public class CitedSourcesTests
     }
 
     [Fact]
+    public void KeepCited_StrongEvidenceWithoutMarkers_KeepsAllSources()
+    {
+        IReadOnlyList<AskSourceDto> all = [new(1, 1, "A", null, 0, 1), new(2, 2, "B", null, 0, 2)];
+
+        Assert.Equal([1, 2], RagPrompt.KeepCited("quên ghi nguồn", all, strongEvidence: true).Select(s => s.Index));
+        Assert.Equal([2], RagPrompt.KeepCited("có nguồn [2]", all, strongEvidence: true).Select(s => s.Index));
+        Assert.Empty(RagPrompt.KeepCited("quên ghi nguồn", all, strongEvidence: false));
+        Assert.Equal([1, 2], RagPrompt.ResolveCited("không [n]", 2, strongEvidence: true));
+        Assert.Empty(RagPrompt.ResolveCited("không [n]", 2, strongEvidence: false));
+    }
+
+    [Fact]
+    public async Task Stream_StrongEvidenceButNoMarkers_StillReportsSources()
+    {
+        using var h = new SearchHarness();
+        await h.AddDocument("Quy chế", P, ("thanh toán công tác phí", [1, 0, 0]));
+        var events = new List<AskStreamEvent>();
+
+        await foreach (var e in new AskStreamQueryHandler(h.Hybrid(), new FakeChatModel("Trong 5 ngày"), h.Audit())
+                           .Handle(new AskStreamQuery("thanh toán công tác phí", P), default))
+            events.Add(e);
+
+        Assert.Equal([1], events.Single(e => e.Type == "cited").Cited);
+    }
+
+    [Fact]
     public async Task Ask_SourcesCarryChunkSnippet()
     {
         using var h = new SearchHarness();

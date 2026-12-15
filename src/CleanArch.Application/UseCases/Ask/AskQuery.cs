@@ -46,7 +46,7 @@ public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditR
         if (answer.StartsWith(RagPrompt.NotFoundAnswer, StringComparison.OrdinalIgnoreCase)) return NotFound;
 
         // Trả lời mà không trích dẫn đoạn nào (xã giao, kiến thức chung): không đính nguồn, coi là câu trò chuyện.
-        var cited = RagPrompt.KeepCited(answer, RagPrompt.ToSources(hits));
+        var cited = RagPrompt.KeepCited(answer, RagPrompt.ToSources(hits), outcome.HasStrongEvidence);
         return Result<AskAnswerDto>.Success(cited.Count == 0
             ? new AskAnswerDto(answer, Found: false, [], IsChat: true)
             : new AskAnswerDto(answer, Found: true, cited));
