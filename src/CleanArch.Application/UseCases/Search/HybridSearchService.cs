@@ -18,7 +18,8 @@ public class HybridSearchService(IChunkSearch chunkSearch, IEmbedder embedder)
     {
         if (principals.Count == 0 || string.IsNullOrWhiteSpace(query)) return new SearchOutcome([], false);
 
-        var terms = TextNormalizer.WithoutGenericTerms(TextNormalizer.Tokenize(query));
+        var terms = TextNormalizer.WithoutGenericTerms(TextNormalizer.Tokenize(query))
+            .Concat(TextNormalizer.JoinSingleDigits(query)).Distinct().ToList();
         var keyword = await chunkSearch.KeywordSearchAsync(principals, terms, filter, SearchPolicy.CandidatesPerSource, ct);
         var semantic = await SemanticAsync(query, principals, filter, ct);
         var titleHits = new List<ChunkHit>();
