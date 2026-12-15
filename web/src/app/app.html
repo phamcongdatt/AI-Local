@@ -11,12 +11,16 @@
           <a routerLink="/acl" routerLinkActive="active"><i class="pi pi-users"></i><span>Phân quyền</span></a>
           <a routerLink="/audit" routerLinkActive="active"><i class="pi pi-history"></i><span>Nhật ký</span></a>
         }
+        @if (auth.isSuperAdmin()) {
+          <div class="group">Nền tảng</div>
+          <a routerLink="/tenants" routerLinkActive="active"><i class="pi pi-building"></i><span>Hệ thống khách</span></a>
+        }
       </nav>
       <div class="user" [title]="'Quyền xem tài liệu: ' + (auth.principals().join(', ') || 'chưa có nhóm nào')">
         <div class="avatar">{{ auth.userKey().charAt(0).toUpperCase() }}</div>
         <div class="who">
           <strong>{{ auth.userKey() }}</strong>
-          <small>{{ auth.isAdmin() ? 'Quản trị viên' : 'Người dùng' }} · {{ auth.principals().length }} nhóm</small>
+          <small>{{ auth.isSuperAdmin() ? 'Superadmin' : auth.isAdmin() ? 'Quản trị viên' : 'Người dùng' }} · tenant {{ auth.tenantId() }} · {{ auth.principals().length }} nhóm</small>
         </div>
         <button type="button" class="out" (click)="logout()" title="Đăng xuất" aria-label="Đăng xuất"><i class="pi pi-sign-out"></i></button>
       </div>

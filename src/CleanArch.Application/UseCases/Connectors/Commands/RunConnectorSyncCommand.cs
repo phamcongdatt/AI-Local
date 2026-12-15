@@ -25,7 +25,8 @@ public class RunConnectorSyncCommandHandler(
     ISender sender,
     IUnitOfWork uow,
     TimeProvider clock,
-    ILogger<RunConnectorSyncCommandHandler> logger)
+    ILogger<RunConnectorSyncCommandHandler> logger,
+    ITenantContext? tenant = null)
     : IRequestHandler<RunConnectorSyncCommand, Result<IReadOnlyList<ConnectorSyncResultDto>>>
 {
     private const int MaxErrorLength = 2000;
@@ -36,12 +37,14 @@ public class RunConnectorSyncCommandHandler(
         var supportedTypes = implementations.Select(i => i.Type).ToList();
         var targets = await connectors.ListAsync(
             c => c.IsEnabled && supportedTypes.Contains(c.Type) && (request.ConnectorId == null || c.Id == request.ConnectorId),
-            c => new { c.Id, c.Type, c.ConfigJson }, c => c.Id, 0, 1000, ct);
+            c => new { c.Id, c.Type, c.ConfigJson, c.TenantId }, c => c.Id, 0, 1000, ct);
 
         var results = new List<ConnectorSyncResultDto>(targets.Count);
         foreach (var target in targets)
         {
             ct.ThrowIfCancellationRequested();
+            // Mỗi connector chạy trong tenant của nó để mọi truy vấn và bản ghi (kể cả audit) thuộc đúng tenant.
+            using var scope = tenant?.Enter(target.TenantId);
             var startedAt = clock.GetUtcNow().UtcDateTime;
             var context = new ConnectorContext(target.Id, target.ConfigJson);
             var connector = implementations.FirstOrDefault(i => i.Type == target.Type);

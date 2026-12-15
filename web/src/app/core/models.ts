@@ -7,6 +7,8 @@ export interface Session {
   userKey: string;
   principals: string[];
   isAdmin: boolean;
+  isSuperAdmin: boolean;
+  tenantId: number;
 }
 
 export interface SearchHit {
@@ -52,6 +54,9 @@ export interface ConnectorSyncResult {
 export interface ConnectorRun {
   id: number; startedAt: string; finishedAt: string; scanned: number; ingested: number; skipped: number; failed: number; error: string | null;
 }
+
+export interface Tenant { id: number; code: string; name: string; isActive: boolean; }
+export interface PrincipalEdge { child: string; parent: string; }
 
 export interface UserPrincipals { userKey: string; principals: string[]; }
 

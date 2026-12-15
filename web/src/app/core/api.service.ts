@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
   AskEvent, AuditPage, ChatSessionDetail, ChatSessionItem, Connector, ConnectorRun, ConnectorSyncResult, CreatedConnector, DocumentDetail, DocumentPage,
-  SearchFilterValue, SearchResult, UploadResult, UserPrincipals, ConnectorType,
+  PrincipalEdge, SearchFilterValue, SearchResult, Tenant, UploadResult, UserPrincipals, ConnectorType,
 } from './models';
 
 /** Lấy thông báo lỗi tiếng Việt từ response `{ error }` của server. */
@@ -164,6 +164,26 @@ export class ApiService {
 
   replaceUserPrincipals(userKey: string, principals: string[]): Promise<unknown> {
     return firstValueFrom(this.http.put(`/api/acl/user-principals/${encodeURIComponent(userKey)}`, { principals }));
+  }
+
+  listPrincipalEdges(): Promise<PrincipalEdge[]> {
+    return firstValueFrom(this.http.get<PrincipalEdge[]>('/api/acl/principal-edges'));
+  }
+
+  replacePrincipalEdges(edges: PrincipalEdge[]): Promise<PrincipalEdge[]> {
+    return firstValueFrom(this.http.put<PrincipalEdge[]>('/api/acl/principal-edges', { edges }));
+  }
+
+  listTenants(): Promise<Tenant[]> {
+    return firstValueFrom(this.http.get<Tenant[]>('/api/tenants'));
+  }
+
+  createTenant(code: string, name: string): Promise<unknown> {
+    return firstValueFrom(this.http.post('/api/tenants', { code, name }));
+  }
+
+  setTenantActive(id: number, isActive: boolean): Promise<unknown> {
+    return firstValueFrom(this.http.put(`/api/tenants/${id}/active`, { isActive }));
   }
 
   listAudit(p: { userKey?: string; action?: string; page: number; pageSize: number }): Promise<AuditPage> {

@@ -2,10 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace CleanArch.Application.Common;
 
-/// <summary>Chuẩn hoá principal về dạng <c>loại:giá-trị</c> chữ thường (BR-ACL-04). Loại hợp lệ: user, group, role.</summary>
+/// <summary>Chuẩn hoá principal về dạng <c>loại:giá-trị</c> chữ thường (BR-ACL-04). Loại do hệ thống khách tự đặt (user, group, role, department, org-unit...): chữ thường, bắt đầu bằng chữ cái.</summary>
 public static partial class PrincipalNormalizer
 {
-    [GeneratedRegex(@"^(user|group|role):\S+$")]
+    [GeneratedRegex(@"^[a-z][a-z0-9_.-]{0,31}:\S+$")]
     private static partial Regex ValidFormat();
 
     public static string Normalize(string principal) => principal.Trim().ToLowerInvariant();

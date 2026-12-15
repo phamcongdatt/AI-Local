@@ -3,8 +3,10 @@ using CleanArch.Domain.Common;
 namespace CleanArch.Domain.Entities;
 
 /// <summary>Một phiên trò chuyện của một người dùng. Chỉ chủ phiên (UserKey) mới xem được.</summary>
-public class ChatSession : BaseEntity
+public class ChatSession : BaseEntity, ITenantScoped
 {
+    public long TenantId { get; set; }
+
     public required string UserKey { get; set; }
     public required string Title { get; set; }
 

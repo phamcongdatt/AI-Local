@@ -38,6 +38,7 @@ public class UpdateConnectorCommandHandler(
 
         var connector = await connectors.GetByIdAsync(request.ConnectorId, ct);
         if (connector is null) return Result<bool>.Failure(SetConnectorEnabledCommandHandler.NotFound);
+        if (connector.Type == ConnectorType.Manual) return Result<bool>.Failure("Không được sửa connector Manual.");
 
         if (connector.Type == ConnectorType.Rest)
         {

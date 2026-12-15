@@ -9,14 +9,17 @@ namespace CleanArch.WebAPI.Security;
 /// <remarks>Chỉ phục vụ phát triển/kiểm thử (AuthController bị khoá ngoài Development). Sản phẩm thật dùng SSO/OIDC.</remarks>
 public class JwtTokenIssuer(IOptions<AuthOptions> options, TimeProvider clock)
 {
-    public (string Token, DateTime ExpiresAt) Issue(string userKey, IEnumerable<string> principals, bool isAdmin)
+    public (string Token, DateTime ExpiresAt) Issue(string userKey, IEnumerable<string> principals, bool isAdmin,
+        long tenantId = Domain.Entities.Tenant.DefaultId, bool isSuperAdmin = false)
     {
         var jwt = options.Value.Jwt;
         var expires = clock.GetUtcNow().UtcDateTime.AddMinutes(jwt.ExpiryMinutes);
 
         var claims = new List<Claim> { new("sub", userKey) };
         claims.AddRange(principals.Select(p => new Claim(KvClaims.Principal, p)));
+        claims.Add(new Claim(KvClaims.Tenant, tenantId.ToString()));
         if (isAdmin) claims.Add(new Claim("role", KvClaims.AdminRole));
+        if (isSuperAdmin) claims.Add(new Claim("role", KvClaims.SuperAdminRole));
 
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {

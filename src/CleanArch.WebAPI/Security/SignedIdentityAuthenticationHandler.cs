@@ -14,7 +14,8 @@ public class SignedIdentityAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    SignedIdentityVerifier verifier) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    SignedIdentityVerifier verifier,
+    IOptions<AuthOptions> authOptions) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string KeyIdHeader = "X-Api-Key";
 
@@ -29,6 +30,9 @@ public class SignedIdentityAuthenticationHandler(
         if (!verified.IsSuccess) return Task.FromResult(AuthenticateResult.Fail(verified.Error!));
 
         var claims = new List<Claim> { new("sub", verified.Value!.UserKey) };
+        var keyTenants = authOptions.Value.SignedIdentity.KeyTenants;
+        var tenantId = keyTenants.TryGetValue(h[KeyIdHeader].ToString(), out var mapped) && mapped > 0 ? mapped : Domain.Entities.Tenant.DefaultId;
+        claims.Add(new(KvClaims.Tenant, tenantId.ToString()));
         claims.AddRange(verified.Value.Principals.Select(p => new Claim(KvClaims.Principal, p)));
         var identity = new ClaimsIdentity(claims, Scheme.Name, "sub", "role");
         return Task.FromResult(AuthenticateResult.Success(

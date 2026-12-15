@@ -21,6 +21,7 @@ public class DeleteConnectorCommandHandler(IRepository<Connector> connectors, IU
 
         var connector = await connectors.GetByIdAsync(request.ConnectorId, ct);
         if (connector is null) return Result<bool>.Failure(SetConnectorEnabledCommandHandler.NotFound);
+        if (connector.Type == ConnectorType.Manual) return Result<bool>.Failure("Không được xoá connector Manual.");
 
         connector.IsEnabled = false;
         connectors.Remove(connector);

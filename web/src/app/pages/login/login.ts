@@ -24,7 +24,12 @@ import { errorMessage } from '../../core/api.service';
             <label for="principals">Nhóm/vai trò (cách nhau bởi dấu phẩy, ví dụ group:ke-toan, role:admin)</label>
             <input id="principals" name="principals" [ngModel]="principals()" (ngModelChange)="principals.set($event)" />
           </div>
+          <div class="field">
+            <label for="tenant">Tenant (mã số, mặc định 1)</label>
+            <input id="tenant" name="tenant" type="number" min="1" [ngModel]="tenantId()" (ngModelChange)="tenantId.set($event)" />
+          </div>
           <label class="check"><input type="checkbox" name="admin" [ngModel]="isAdmin()" (ngModelChange)="isAdmin.set($event)" /> Quản trị viên</label>
+          <label class="check"><input type="checkbox" name="superadmin" [ngModel]="isSuperAdmin()" (ngModelChange)="isSuperAdmin.set($event)" /> Superadmin (quản lý các hệ thống khách)</label>
           @if (error()) { <p class="error">{{ error() }}</p> }
           <button type="submit" class="btn block" [disabled]="!userKey().trim()" [class.loading]="busy()">Đăng nhập</button>
         </form>
@@ -49,6 +54,8 @@ export class LoginPage {
   protected readonly userKey = signal('');
   protected readonly principals = signal('');
   protected readonly isAdmin = signal(false);
+  protected readonly isSuperAdmin = signal(false);
+  protected readonly tenantId = signal(1);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
 
@@ -57,7 +64,7 @@ export class LoginPage {
     this.error.set('');
     try {
       const list = this.principals().split(',').map(p => p.trim()).filter(Boolean);
-      await this.auth.devLogin(this.userKey().trim(), list, this.isAdmin());
+      await this.auth.devLogin(this.userKey().trim(), list, this.isAdmin() || this.isSuperAdmin(), this.tenantId() || 1, this.isSuperAdmin());
       await this.router.navigate(['/ask']);
     } catch (e) {
       this.error.set(errorMessage(e));

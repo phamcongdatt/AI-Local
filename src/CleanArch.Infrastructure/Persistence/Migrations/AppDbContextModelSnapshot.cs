@@ -61,6 +61,9 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<long>("TenantId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("UserKey")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -69,6 +72,8 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("At");
+
+                    b.HasIndex("TenantId");
 
                     b.HasIndex("UserKey");
 
@@ -135,6 +140,9 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("LastModifiedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<long>("TenantId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -147,7 +155,7 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserKey", "LastActivityAt");
+                    b.HasIndex("TenantId", "UserKey", "LastActivityAt");
 
                     b.ToTable("ChatSessions");
                 });
@@ -183,10 +191,15 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<long>("TenantId")
+                        .HasColumnType("bigint");
+
                     b.Property<byte>("Type")
                         .HasColumnType("tinyint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
 
                     b.ToTable("Connectors");
 
@@ -198,6 +211,7 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                             IsDeleted = false,
                             IsEnabled = true,
                             Name = "Manual",
+                            TenantId = 1L,
                             Type = (byte)0
                         });
                 });
@@ -301,6 +315,9 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.Property<byte>("Status")
                         .HasColumnType("tinyint");
 
+                    b.Property<long>("TenantId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -314,6 +331,8 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.HasIndex("ContentHash");
 
                     b.HasIndex("PreviousVersionId");
+
+                    b.HasIndex("TenantId");
 
                     b.HasIndex("ConnectorId", "ExternalId")
                         .IsUnique()
@@ -450,6 +469,44 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.ToTable("IngestJobs");
                 });
 
+            modelBuilder.Entity("CleanArch.Domain.Entities.PrincipalEdge", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ChildPrincipal")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ParentPrincipal")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<long>("TenantId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ChildPrincipal", "ParentPrincipal")
+                        .IsUnique();
+
+                    b.ToTable("PrincipalEdges");
+                });
+
             modelBuilder.Entity("CleanArch.Domain.Entities.Product", b =>
                 {
                     b.Property<long>("Id")
@@ -481,6 +538,55 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.ToTable("Products");
                 });
 
+            modelBuilder.Entity("CleanArch.Domain.Entities.Tenant", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("Tenants");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1L,
+                            Code = "default",
+                            CreatedAt = new DateTime(2026, 12, 15, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsDeleted = false,
+                            Name = "Mặc định"
+                        });
+                });
+
             modelBuilder.Entity("CleanArch.Domain.Entities.UserPrincipal", b =>
                 {
                     b.Property<long>("Id")
@@ -503,6 +609,9 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<long>("TenantId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("UserKey")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -510,7 +619,7 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserKey", "PrincipalCode")
+                    b.HasIndex("TenantId", "UserKey", "PrincipalCode")
                         .IsUnique();
 
                     b.ToTable("UserPrincipals");

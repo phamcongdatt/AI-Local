@@ -12,7 +12,7 @@ namespace CleanArch.Infrastructure.Search;
 /// Cổng truy cập chunk duy nhất (FR-ACL-004): mọi truy vấn đều đi qua <see cref="Allowed"/> nên luôn lọc
 /// phiên bản hiện hành + ACL ngay tại database, trước khi xếp hạng.
 /// </summary>
-public class EfChunkSearch(AppDbContext db) : IChunkSearch
+public class EfChunkSearch(AppDbContext db, ITenantContext? tenant = null) : IChunkSearch
 {
     /// <summary>Giới hạn ứng viên tải về để chấm điểm từ khoá trong bộ nhớ.</summary>
     private const int KeywordCandidateLimit = 500;
@@ -82,6 +82,13 @@ public class EfChunkSearch(AppDbContext db) : IChunkSearch
     {
         var allowedPrincipals = principals.ToArray();
         var q = db.DocumentChunks.AsNoTracking().Where(c => c.Document!.IsCurrent && !c.Document.IsDeleted);
+
+        // Cách ly tenant: ngoài query filter của DbContext còn ràng buộc tường minh ở cổng duy nhất này (phòng thủ nhiều lớp).
+        if (tenant is { IsSystem: false } scope)
+        {
+            var tenantId = scope.TenantId;
+            q = q.Where(c => c.Document!.TenantId == tenantId);
+        }
 
         // Admin xem mọi tài liệu hiện hành; người khác phải có principal giao với ACL của tài liệu.
         if (!filter.AllDocuments)

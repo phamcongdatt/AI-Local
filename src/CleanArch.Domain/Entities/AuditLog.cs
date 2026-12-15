@@ -3,8 +3,10 @@ using CleanArch.Domain.Common;
 namespace CleanArch.Domain.Entities;
 
 /// <summary>Nhật ký truy cập (FR-ACL-009). Chỉ lưu id chunk/tài liệu, không lưu nội dung chunk (BR-ACL-08).</summary>
-public class AuditLog : BaseEntity
+public class AuditLog : BaseEntity, ITenantScoped
 {
+    public long TenantId { get; set; }
+
     public DateTime At { get; set; }
     public required string UserKey { get; set; }
 

@@ -2,8 +2,10 @@ using CleanArch.Domain.Common;
 
 namespace CleanArch.Domain.Entities;
 
-public class Document : BaseEntity
+public class Document : BaseEntity, ITenantScoped
 {
+    public long TenantId { get; set; }
+
     public long ConnectorId { get; set; }
     public Connector? Connector { get; set; }
 
