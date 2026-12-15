@@ -24,6 +24,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<DocumentAcl> DocumentAcls => Set<DocumentAcl>();
     public DbSet<UserPrincipal> UserPrincipals => Set<UserPrincipal>();
     public DbSet<PrincipalEdge> PrincipalEdges => Set<PrincipalEdge>();
+    public DbSet<PrincipalNode> PrincipalNodes => Set<PrincipalNode>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ConnectorRun> ConnectorRuns => Set<ConnectorRun>();
     public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
@@ -118,6 +119,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             e.Property(x => x.ChildPrincipal).HasMaxLength(256);
             e.Property(x => x.ParentPrincipal).HasMaxLength(256);
             e.HasIndex(x => new { x.TenantId, x.ChildPrincipal, x.ParentPrincipal }).IsUnique();
+            e.HasQueryFilter(x => !x.IsDeleted && (IsSystemScope || x.TenantId == CurrentTenantId));
+        });
+
+        b.Entity<PrincipalNode>(e =>
+        {
+            e.Property(x => x.Principal).HasMaxLength(256);
+            e.Property(x => x.DisplayName).HasMaxLength(200);
+            e.HasIndex(x => new { x.TenantId, x.Principal }).IsUnique();
             e.HasQueryFilter(x => !x.IsDeleted && (IsSystemScope || x.TenantId == CurrentTenantId));
         });
 

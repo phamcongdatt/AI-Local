@@ -30,7 +30,7 @@ Mỗi request kèm 5 header:
 
 **Principal** có dạng `loại:giá-trị`; loại do hệ thống khách tự đặt (`group`, `role`, `department`, `org-unit`…), chữ thường, bắt đầu bằng chữ cái.
 Hệ thống khách tự đổi cây quyền của mình sang dạng này trước khi gửi. Hệ thống có sẵn cấu trúc cha–con (phòng ban, vai trò) có thể
-khai báo một lần trong **Phân quyền → Cây phân quyền** (`PUT /api/acl/principal-edges`) thay vì gửi đủ mọi cấp cho từng người.
+**đẩy cây sang qua API** (mục 3b) thay vì gửi đủ mọi cấp cho từng người. Cây luôn do hệ thống khách làm chủ; Vault không có chỗ nhập tay.
 
 Chữ ký sai/hết hạn/tenant bị khoá đều trả 401 với cùng một thông báo.
 
@@ -82,6 +82,27 @@ export function signedHeaders({ keyId, secret, user, principals }) {
   Tài liệu vào connector Manual của **tenant của người gọi**.
 - Hoặc tạo connector loại Rest trong tenant (**Nguồn nạp**) và dùng API key của connector; tài liệu mang tenant của connector.
 - Tài liệu chỉ xem được khi principal của người gọi (sau khi mở rộng theo cây phân quyền) khớp một `acl` của tài liệu. Không có `acl` = không ai xem.
+
+### 3b. Đẩy cây phân quyền (tuỳ chọn)
+
+Chỉ cần khi hệ thống khách chỉ gửi nhóm con trong `X-Identity-Principals` mà không tự gửi các nhóm cha. Dùng API key của connector Rest (cùng key nạp tài liệu), mỗi lần đẩy **thay toàn bộ cây** của tenant:
+
+```
+PUT /api/connectors/{connectorId}/principal-edges
+X-Api-Key: <api key của connector>
+{
+  "edges": [ { "child": "dept:ke-toan", "parent": "dept:cong-ty" } ],
+  "nodes": [ { "principal": "dept:ke-toan", "name": "Phòng Kế toán" } ]
+}
+```
+
+`nodes` là tên hiển thị (tuỳ chọn): bỏ trường này thì giữ nguyên danh mục tên cũ, gửi danh sách (kể cả rỗng) thì thay toàn bộ.
+
+**Quy tắc kế thừa quyền — có hai chiều:**
+- Loại **`dept`** (phòng ban): quyền đi **xuống**. Thành viên phòng cha xem được tài liệu của mọi phòng con (tối đa 10 cấp); phòng con và phòng ngang cấp **không** thấy phòng cha hay nhau. `parent` là phòng quản lý, `child` là phòng trực thuộc.
+- Các loại khác (`group:`, `role:`…): quyền đi **lên** — thành viên nhóm con có quyền của nhóm cha.
+
+Cây có vòng hoặc principal tự làm cha chính nó bị từ chối. Nên gọi lại mỗi khi cơ cấu bên hệ thống khách đổi. Màn hình "Cây tài liệu" dựng theo các phòng `dept` và chỉ hiện nhánh người xem có quyền.
 
 ## 4. Hỏi đáp / tìm kiếm
 

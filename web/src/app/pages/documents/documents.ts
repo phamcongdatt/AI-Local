@@ -2,6 +2,8 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { DocTreePage } from '../doc-tree/doc-tree';
 import { DocumentDetail, DocumentListItem, DocumentStatus } from '../../core/models';
 
 const STATUS_LABEL: Record<number, string> = { 0: 'Chờ xử lý', 1: 'Đang xử lý', 2: 'Hoàn tất', 3: 'Lỗi' };
@@ -9,11 +11,21 @@ const STATUS_SEVERITY: Record<number, 'secondary' | 'info' | 'success' | 'danger
 
 @Component({
   selector: 'app-documents',
-  imports: [FormsModule, DatePipe, DecimalPipe],
+  imports: [FormsModule, DatePipe, DecimalPipe, DocTreePage],
   template: `
     <div class="page">
-      <div class="page-head"><h1>Kho tài liệu</h1><p class="muted">Tải lên, theo dõi xử lý và quản lý tài liệu trong kho.</p></div>
+      <div class="page-head"><h1>Tài liệu</h1><p class="muted">Tài liệu theo phòng ban; bạn chỉ thấy phần mình có quyền xem.</p></div>
 
+      @if (isAdmin()) {
+        <div class="seg" role="tablist">
+          <button type="button" role="tab" [class.on]="view() === 'tree'" [attr.aria-selected]="view() === 'tree'" (click)="setView('tree')"><i class="pi pi-sitemap"></i> Theo phòng ban</button>
+          <button type="button" role="tab" [class.on]="view() === 'table'" [attr.aria-selected]="view() === 'table'" (click)="setView('table')"><i class="pi pi-cog"></i> Quản lý</button>
+        </div>
+      }
+
+      @if (view() === 'tree') {
+        <app-doc-tree />
+      } @else {
       <div class="card">
         <h2>Tải lên</h2>
         <div class="row">
@@ -78,12 +90,22 @@ const STATUS_SEVERITY: Record<number, 'secondary' | 'info' | 'success' | 'danger
           <button type="button" class="btn secondary" [disabled]="page() >= pages()" (click)="go(page() + 1)">Sau</button>
         </div>
       </div>
+      }
     </div>
+  `,
+  styles: `
+    .seg { display: inline-flex; background: var(--kv-surface); border: 1px solid var(--kv-border); border-radius: 999px; padding: .2rem; margin-bottom: 1rem; }
+    .seg button { border: 0; background: none; font: inherit; color: var(--kv-muted); padding: .4rem 1rem; border-radius: 999px; cursor: pointer; display: inline-flex; gap: .4rem; align-items: center; }
+    .seg button.on { background: var(--kv-primary); color: #fff; box-shadow: 0 2px 8px rgba(79, 70, 229, .3); }
   `,
 })
 export class DocumentsPage implements OnInit {
   private readonly api = inject(ApiService);
+  protected readonly isAdmin = inject(AuthService).isAdmin;
   private static readonly PageSize = 20;
+
+  /** Mặc định ai cũng xem cây; quản trị viên có thêm chế độ quản lý (bảng + tải lên). */
+  protected readonly view = signal<'tree' | 'table'>('tree');
 
   protected readonly statuses = [0, 1, 2, 3];
   protected readonly statusFailed = DocumentStatus.Failed;
@@ -102,7 +124,12 @@ export class DocumentsPage implements OnInit {
   protected readonly error = signal('');
 
   ngOnInit(): void {
-    void this.reload(true);
+    // Cây tự tải dữ liệu; bảng quản lý chỉ tải khi quản trị viên chuyển sang.
+  }
+
+  protected setView(v: 'tree' | 'table'): void {
+    this.view.set(v);
+    if (v === 'table') void this.reload(true);
   }
 
   protected label(s: number): string { return STATUS_LABEL[s] ?? String(s); }

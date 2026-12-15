@@ -66,7 +66,7 @@ public class PrincipalHierarchyTests : IDisposable
     [Fact]
     public async Task Replace_NormalizesDedupesAndReplacesWholeTree()
     {
-        var handler = new ReplacePrincipalEdgesCommandHandler(new EfRepository<PrincipalEdge>(_db.Context), new UnitOfWork(_db.Context));
+        var handler = new ReplacePrincipalEdgesCommandHandler(new EfRepository<PrincipalEdge>(_db.Context), new EfRepository<PrincipalNode>(_db.Context), new UnitOfWork(_db.Context));
         _db.Context.PrincipalEdges.Add(new PrincipalEdge { ChildPrincipal = "group:cu", ParentPrincipal = "group:cu-cha", TenantId = 1 });
         await _db.Context.SaveChangesAsync();
 
@@ -81,7 +81,7 @@ public class PrincipalHierarchyTests : IDisposable
     [Fact]
     public async Task Replace_RejectsSelfParentAndCycles()
     {
-        var handler = new ReplacePrincipalEdgesCommandHandler(new EfRepository<PrincipalEdge>(_db.Context), new UnitOfWork(_db.Context));
+        var handler = new ReplacePrincipalEdgesCommandHandler(new EfRepository<PrincipalEdge>(_db.Context), new EfRepository<PrincipalNode>(_db.Context), new UnitOfWork(_db.Context));
 
         Assert.False((await handler.Handle(new ReplacePrincipalEdgesCommand([new("group:a", "group:a")]), default)).IsSuccess);
         Assert.False((await handler.Handle(new ReplacePrincipalEdgesCommand([new("group:a", "group:b"), new("group:b", "group:a")]), default)).IsSuccess);
@@ -101,7 +101,7 @@ public class PrincipalHierarchyTests : IDisposable
         var list = await new ListPrincipalEdgesQueryHandler(new EfRepository<PrincipalEdge>(db)).Handle(new ListPrincipalEdgesQuery(), default);
         Assert.Equal([new PrincipalEdgeDto("group:x", "group:y")], list.Value);
 
-        await new ReplacePrincipalEdgesCommandHandler(new EfRepository<PrincipalEdge>(db), new UnitOfWork(db))
+        await new ReplacePrincipalEdgesCommandHandler(new EfRepository<PrincipalEdge>(db), new EfRepository<PrincipalNode>(db), new UnitOfWork(db))
             .Handle(new ReplacePrincipalEdgesCommand([]), default);
 
         var remaining = _db.Context.PrincipalEdges.Single();

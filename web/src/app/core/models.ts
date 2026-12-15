@@ -56,7 +56,6 @@ export interface ConnectorRun {
 }
 
 export interface Tenant { id: number; code: string; name: string; isActive: boolean; }
-export interface PrincipalEdge { child: string; parent: string; }
 
 export interface UserPrincipals { userKey: string; principals: string[]; }
 
@@ -68,3 +67,7 @@ export interface ChatMessageItem {
   id: number; role: 'user' | 'assistant'; content: string; sources: AskSource[]; isChat: boolean; createdAt: string;
 }
 export interface ChatSessionDetail { id: number; title: string; messages: ChatMessageItem[]; }
+
+export interface DocumentTreeNode { principal: string; name: string; parentPrincipal: string | null; }
+export interface DocumentTreeItem { id: number; title: string; status: number; version: number; departments: string[]; }
+export interface DocumentTree { nodes: DocumentTreeNode[]; documents: DocumentTreeItem[]; truncated: boolean; }

@@ -4,9 +4,9 @@
       <div class="brand"><i class="pi pi-shield"></i><span>Knowledge Vault</span></div>
       <nav>
         <a routerLink="/ask" routerLinkActive="active"><i class="pi pi-comments"></i><span>Hỏi đáp</span></a>
+        <a routerLink="/documents" routerLinkActive="active"><i class="pi pi-file"></i><span>Tài liệu</span></a>
         @if (auth.isAdmin()) {
           <div class="group">Quản trị</div>
-          <a routerLink="/documents" routerLinkActive="active"><i class="pi pi-file"></i><span>Tài liệu</span></a>
           <a routerLink="/connectors" routerLinkActive="active"><i class="pi pi-sync"></i><span>Nguồn nạp</span></a>
           <a routerLink="/acl" routerLinkActive="active"><i class="pi pi-users"></i><span>Phân quyền</span></a>
           <a routerLink="/audit" routerLinkActive="active"><i class="pi pi-history"></i><span>Nhật ký</span></a>
