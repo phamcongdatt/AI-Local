@@ -11,6 +11,8 @@ export class AuthService {
   readonly session = this._session.asReadonly();
   readonly isLoggedIn = computed(() => this._session() !== null);
   readonly isAdmin = computed(() => this._session()?.isAdmin === true);
+  readonly isSuperAdmin = computed(() => this._session()?.isSuperAdmin === true);
+  readonly tenantId = computed(() => this._session()?.tenantId ?? 1);
   readonly userKey = computed(() => this._session()?.userKey ?? '');
   readonly principals = computed(() => this._session()?.principals ?? []);
 
@@ -18,11 +20,11 @@ export class AuthService {
     return this._session()?.token ?? null;
   }
 
-  async devLogin(userKey: string, principals: string[], isAdmin: boolean): Promise<void> {
+  async devLogin(userKey: string, principals: string[], isAdmin: boolean, tenantId = 1, isSuperAdmin = false): Promise<void> {
     const res = await fetch('/api/auth/dev-token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userKey, principals, isAdmin }),
+      body: JSON.stringify({ userKey, principals, isAdmin, tenantId, isSuperAdmin }),
     });
     if (!res.ok) {
       const body = await res.json().catch(() => null);
@@ -31,7 +33,7 @@ export class AuthService {
         : `Đăng nhập thất bại (${res.status}).`));
     }
     const { token, expiresAt } = await res.json();
-    const session: Session = { token, expiresAt, userKey: userKey.trim().toLowerCase(), principals, isAdmin };
+    const session: Session = { token, expiresAt, userKey: userKey.trim().toLowerCase(), principals, isAdmin, isSuperAdmin, tenantId };
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
     this._session.set(session);
   }
@@ -45,7 +47,8 @@ export class AuthService {
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY);
       const s = raw ? (JSON.parse(raw) as Session) : null;
-      return s && new Date(s.expiresAt).getTime() > Date.now() ? { ...s, principals: s.principals ?? [] } : null;
+      return s && new Date(s.expiresAt).getTime() > Date.now()
+        ? { ...s, principals: s.principals ?? [], isSuperAdmin: s.isSuperAdmin === true, tenantId: s.tenantId ?? 1 } : null;
     } catch {
       return null;
     }

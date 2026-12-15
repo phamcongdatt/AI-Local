@@ -58,7 +58,7 @@ public class UploadAclTests
 
     [Theory]
     [InlineData("ke-toan")]
-    [InlineData("team:ke-toan")]
+    [InlineData("team ke-toan:x")]
     [InlineData("group:")]
     [InlineData("group:có khoảng trắng")]
     public async Task Upload_InvalidPrincipal_FailsValidation(string principal)

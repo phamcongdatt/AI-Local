@@ -45,7 +45,7 @@ public class UserPrincipalTests
 
     [Theory]
     [InlineData("an", "ke-toan")]
-    [InlineData("an", "team:x")]
+    [InlineData("an", "Team X:y")]
     [InlineData("co khoang trang", "group:a")]
     [InlineData("a:b", "group:a")]
     [InlineData("", "group:a")]

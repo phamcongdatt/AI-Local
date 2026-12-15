@@ -20,6 +20,7 @@ public class SetConnectorEnabledCommandHandler(IRepository<Connector> connectors
 
         var connector = await connectors.GetByIdAsync(request.ConnectorId, ct);
         if (connector is null) return Result<bool>.Failure(NotFound);
+        if (connector.Type == ConnectorType.Manual) return Result<bool>.Failure("Không được bật/tắt connector Manual.");
 
         connector.IsEnabled = request.IsEnabled;
         connectors.Update(connector);

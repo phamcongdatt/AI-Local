@@ -33,6 +33,7 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CleanArch.Application.Interfaces.IPrincipalResolver, ClaimsPrincipalResolver>();
+builder.Services.AddScoped<CleanArch.Application.Interfaces.ITenantContext, HttpTenantContext>();
 
 // Xác thực: JWT Bearer (người dùng/SSO) hoặc danh tính ký HMAC (hệ thống ngoài gọi hộ người dùng).
 builder.Services.AddOptions<AuthOptions>().BindConfiguration(AuthOptions.SectionName)
@@ -63,7 +64,9 @@ builder.Services.AddOptions<JwtBearerOptions>(AuthSchemes.Bearer).Configure<IOpt
     };
 });
 builder.Services.AddAuthorizationBuilder().AddPolicy(AuthPolicies.Admin, p =>
-    p.AddAuthenticationSchemes(AuthSchemes.Bearer).RequireRole(KvClaims.AdminRole));
+    p.AddAuthenticationSchemes(AuthSchemes.Bearer).RequireRole(KvClaims.AdminRole))
+    .AddPolicy(AuthPolicies.SuperAdmin, p =>
+        p.AddAuthenticationSchemes(AuthSchemes.Bearer).RequireRole(KvClaims.SuperAdminRole));
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();

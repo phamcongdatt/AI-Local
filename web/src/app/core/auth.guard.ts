@@ -12,3 +12,9 @@ export const adminGuard: CanActivateFn = () => {
   if (!auth.isLoggedIn()) return inject(Router).createUrlTree(['/login']);
   return auth.isAdmin() ? true : inject(Router).createUrlTree(['/ask']);
 };
+
+export const superAdminGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  if (!auth.isLoggedIn()) return inject(Router).createUrlTree(['/login']);
+  return auth.isSuperAdmin() ? true : inject(Router).createUrlTree(['/ask']);
+};

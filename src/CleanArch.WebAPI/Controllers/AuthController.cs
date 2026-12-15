@@ -20,10 +20,11 @@ public class AuthController(JwtTokenIssuer issuer) : ControllerBase
         if (string.IsNullOrWhiteSpace(req.UserKey) || req.UserKey.Any(c => char.IsWhiteSpace(c) || c == ':'))
             return BadRequest(new { error = "UserKey không hợp lệ." });
         if (req.Principals.Any(p => !PrincipalNormalizer.IsValid(p)))
-            return BadRequest(new { error = "Principal phải có dạng loại:giá-trị (user, group, role)." });
+            return BadRequest(new { error = "Principal phải có dạng loại:giá-trị (ví dụ user, group, role, department)." });
 
         var (token, expiresAt) = issuer.Issue(PrincipalNormalizer.Normalize(req.UserKey),
-            PrincipalNormalizer.NormalizeAll(req.Principals), req.IsAdmin);
+            PrincipalNormalizer.NormalizeAll(req.Principals), req.IsAdmin,
+            req.TenantId ?? CleanArch.Domain.Entities.Tenant.DefaultId, req.IsSuperAdmin);
         return Ok(new { token, expiresAt });
     }
 }

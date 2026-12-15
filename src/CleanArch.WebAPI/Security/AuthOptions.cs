@@ -27,6 +27,12 @@ public class SignedIdentityOptions
     /// <summary>keyId → secret của từng hệ thống ngoài (<c>Auth__SignedIdentity__Secrets__{keyId}</c>).</summary>
     public Dictionary<string, string> Secrets { get; set; } = [];
 
+    /// <summary>
+    /// keyId → id tenant (<c>Auth__SignedIdentity__KeyTenants__{keyId}</c>). keyId không khai báo ở đây thuộc tenant mặc định.
+    /// Tenant được quyết định bởi keyId đã xác thực chữ ký, không phải do client gửi lên.
+    /// </summary>
+    public Dictionary<string, long> KeyTenants { get; set; } = [];
+
     [Range(1, 3600)] public int MaxSkewSeconds { get; set; } = 300;
 }
 

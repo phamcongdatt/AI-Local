@@ -20,7 +20,7 @@ public class ReplaceUserPrincipalsCommandValidator : AbstractValidator<ReplaceUs
         RuleFor(x => x.Principals).NotNull();
         RuleFor(x => x.Principals.Count).LessThanOrEqualTo(200).When(x => x.Principals is not null);
         RuleForEach(x => x.Principals).Must(PrincipalNormalizer.IsValid)
-            .WithMessage("Principal phải có dạng loại:giá-trị với loại là user, group hoặc role.");
+            .WithMessage("Principal phải có dạng loại:giá-trị (loại là chữ thường, ví dụ user, group, role, department).");
     }
 }
 

@@ -9,11 +9,12 @@ using MediatR;
 namespace CleanArch.Application.UseCases.Documents.Commands;
 
 /// <param name="Content">Nội dung file; handler đọc hết rồi không giữ stream.</param>
+/// <param name="ConnectorId">null = connector Manual của tenant hiện hành.</param>
 public record UploadDocumentCommand(
     string FileName,
     Stream Content,
     string? Title = null,
-    long ConnectorId = Connector.ManualId,
+    long? ConnectorId = null,
     string? ExternalId = null,
     IReadOnlyList<string>? Acl = null) : IRequest<Result<UploadDocumentResultDto>>;
 
@@ -31,7 +32,7 @@ public class UploadDocumentCommandValidator : AbstractValidator<UploadDocumentCo
         RuleFor(x => x.ExternalId).MaximumLength(256);
         RuleFor(x => x.Acl!.Count).LessThanOrEqualTo(MaxAclEntries).When(x => x.Acl is not null);
         RuleForEach(x => x.Acl).Must(PrincipalNormalizer.IsValid)
-            .WithMessage("Principal phải có dạng loại:giá-trị với loại là user, group hoặc role.");
+            .WithMessage("Principal phải có dạng loại:giá-trị (loại là chữ thường, ví dụ user, group, role, department).");
     }
 }
 
@@ -46,8 +47,13 @@ public class UploadDocumentCommandHandler(
 {
     public async Task<Result<UploadDocumentResultDto>> Handle(UploadDocumentCommand request, CancellationToken ct)
     {
-        if (!await connectors.AnyAsync(c => c.Id == request.ConnectorId && c.IsEnabled, ct))
+        // Connector quyết định tenant của tài liệu; connector của tenant khác không tìm thấy được (query filter).
+        var source = await connectors.FirstOrDefaultAsync(
+            c => c.IsEnabled && (request.ConnectorId == null ? c.Type == ConnectorType.Manual : c.Id == request.ConnectorId),
+            c => new { c.Id, c.TenantId }, ct);
+        if (source is null)
             return Result<UploadDocumentResultDto>.Failure("Nguồn nạp không tồn tại hoặc đã bị tắt.");
+        var connectorId = source.Id;
 
         // null = không đụng tới ACL hiện có; danh sách (kể cả rỗng) = thay toàn bộ ACL thủ công của tài liệu.
         var acl = request.Acl is null ? null : PrincipalNormalizer.NormalizeAll(request.Acl);
@@ -58,7 +64,7 @@ public class UploadDocumentCommandHandler(
 
         // Cùng nguồn + cùng nội dung với một phiên bản đang hiệu lực → không tạo bản mới (idempotent).
         var existing = await documents.FirstOrDefaultAsync(
-            d => d.ConnectorId == request.ConnectorId && d.ContentHash == stored.Hash && d.IsCurrent,
+            d => d.ConnectorId == connectorId && d.ContentHash == stored.Hash && d.IsCurrent,
             d => new { d.Id, d.Status, d.Version }, ct);
         if (existing is not null)
         {
@@ -81,7 +87,8 @@ public class UploadDocumentCommandHandler(
 
         var document = new Document
         {
-            ConnectorId = request.ConnectorId,
+            ConnectorId = connectorId,
+            TenantId = source.TenantId,
             ExternalId = request.ExternalId,
             Title = string.IsNullOrWhiteSpace(request.Title) ? Path.GetFileNameWithoutExtension(request.FileName) : request.Title.Trim(),
             ContentHash = stored.Hash,
@@ -95,7 +102,7 @@ public class UploadDocumentCommandHandler(
         var previousId = request.ExternalId is null
             ? null
             : await documents.FirstOrDefaultAsync(
-                d => d.ConnectorId == request.ConnectorId && d.ExternalId == request.ExternalId && d.IsCurrent,
+                d => d.ConnectorId == connectorId && d.ExternalId == request.ExternalId && d.IsCurrent,
                 d => (long?)d.Id, ct);
         var previous = previousId is { } id ? await documents.GetByIdAsync(id, ct) : null;
 
