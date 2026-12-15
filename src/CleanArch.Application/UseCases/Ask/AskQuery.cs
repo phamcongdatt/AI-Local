@@ -40,12 +40,16 @@ public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditR
         if (!completed.IsSuccess)
             return Result<AskAnswerDto>.Failure("Không thể tạo câu trả lời lúc này. Vui lòng thử lại sau.");
 
-        var answer = completed.Value!.Trim();ự kết luận không đủ thông tin: không hiển thị các nguồn không liên quan như thể là căn cứ.
+        var answer = completed.Value!.Trim();
+
+        // Model kết luận không đủ thông tin: không hiển thị các nguồn không liên quan như thể là căn cứ.
         if (answer.StartsWith(RagPrompt.NotFoundAnswer, StringComparison.OrdinalIgnoreCase)) return NotFound;
 
-     
-
-        // Model t   return Result<AskAnswerDto>.Success(new AskAnswerDto(answer, Found: true, RagPrompt.KeepCited(answer, RagPrompt.ToSources(hits))));
+        // Trả lời mà không trích dẫn đoạn nào (xã giao, kiến thức chung): không đính nguồn, coi là câu trò chuyện.
+        var cited = RagPrompt.KeepCited(answer, RagPrompt.ToSources(hits));
+        return Result<AskAnswerDto>.Success(cited.Count == 0
+            ? new AskAnswerDto(answer, Found: false, [], IsChat: true)
+            : new AskAnswerDto(answer, Found: true, cited));
     }
 
     private static Result<AskAnswerDto> NotFound =>
