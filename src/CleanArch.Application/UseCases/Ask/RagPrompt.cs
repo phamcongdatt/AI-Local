@@ -21,7 +21,7 @@ public static partial class RagPrompt
         "1. Chỉ dùng thông tin trong các ĐOẠN TRÍCH được cung cấp; không dùng kiến thức bên ngoài và không suy đoán.\n" +
         "2. Mỗi ý lấy từ đoạn trích phải kèm chỉ số nguồn dạng [1], [2] đúng với đoạn đó; chỉ dùng con số trong ngoặc vuông, không ghi tên tài liệu thay cho chỉ số.\n" +
         "3. Nếu câu hỏi chung về một chủ đề hoặc một tài liệu (ví dụ \"thông tin về lương\", \"cho tôi biết về tài liệu X\"), " +
-        "hãy tóm tắt ngắn gọn các ý liên quan trong những đoạn trích, nêu rõ ý nào thuộc tài liệu nào, và bỏ qua đoạn không liên quan.\n" +
+        "hãy tóm tắt ngắn gọn các ý liên quan trong những đoạn trích, nêu rõ ý nào thuộc tài liệu nào kèm chỉ số nguồn [n], và bỏ qua đoạn không liên quan.\n" +
         "3b. Nếu người dùng chỉ nói muốn hỏi về một tài liệu hay chủ đề mà chưa nêu câu hỏi cụ thể (ví dụ \"tôi muốn hỏi về tài liệu X\"): " +
         "tóm tắt ngắn gọn tài liệu đó từ các đoạn trích kèm chỉ số nguồn, rồi mời người dùng nêu câu hỏi cụ thể; không trả lời \"không tìm thấy\".\n" +
         "4. Nếu câu của người dùng chỉ là chào hỏi, chúc tụng, cảm ơn hoặc trò chuyện xã giao: " +
@@ -44,7 +44,8 @@ public static partial class RagPrompt
             context.Append('[').Append(i + 1).Append("] (").Append(hits[i].DocumentTitle).Append(page).Append(")\n")
                 .Append(hits[i].Text).Append("\n\n");
         }
-        context.Append("CÂU HỎI: ").Append(question);
+        context.Append("CÂU HỎI: ").Append(question)
+            .Append("\n(Nếu trả lời từ đoạn trích, mỗi ý phải kèm chỉ số nguồn dạng [1], [2].)");
 
         return [new ChatTurn(ChatTurnRole.System, SystemPrompt), new ChatTurn(ChatTurnRole.User, context.ToString())];
     }
@@ -59,10 +60,21 @@ public static partial class RagPrompt
             .SelectMany(m => m.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries))
             .Select(int.Parse).Distinct().Order().ToList();
 
-    /// <summary>Chỉ giữ nguồn mà câu trả lời thực sự trích dẫn; không trích số nào thì không có nguồn.</summary>
-    public static IReadOnlyList<AskSourceDto> KeepCited(string answer, IReadOnlyList<AskSourceDto> sources)
+    /// <summary>
+    /// Chỉ giữ nguồn mà câu trả lời thực sự trích dẫn. Model hay quên ghi <c>[n]</c> dù đã dùng đoạn trích, nên khi câu hỏi
+    /// có bằng chứng mạnh nhắm vào tài liệu (<paramref name="strongEvidence"/>) mà không có chỉ số nào thì coi mọi nguồn đã dùng.
+    /// </summary>
+    public static IReadOnlyList<AskSourceDto> KeepCited(string answer, IReadOnlyList<AskSourceDto> sources, bool strongEvidence = false)
     {
         var cited = CitedIndexes(answer);
+        if (cited.Count == 0 && strongEvidence) return sources;
         return sources.Where(s => cited.Contains(s.Index)).ToList();
+    }
+
+    /// <summary>Chỉ số nguồn báo cho client: các <c>[n]</c> model ghi, hoặc (không ghi mà bằng chứng mạnh) toàn bộ nguồn đã cung cấp.</summary>
+    public static IReadOnlyList<int> ResolveCited(string answer, int sourceCount, bool strongEvidence)
+    {
+        var cited = CitedIndexes(answer);
+        return cited.Count == 0 && strongEvidence ? Enumerable.Range(1, sourceCount).ToList() : cited;
     }
 }

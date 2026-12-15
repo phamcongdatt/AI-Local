@@ -41,6 +41,7 @@ public class ChatAskStreamQueryHandler(ISender sender, IRepository<ChatSession> 
 
         var answer = new StringBuilder();
         IReadOnlyList<AskSourceDto> sources = [];
+        IReadOnlyList<int> citedIndexes = [];
         var isChat = false;
         var failed = false;
         try
@@ -52,6 +53,7 @@ public class ChatAskStreamQueryHandler(ISender sender, IRepository<ChatSession> 
                 {
                     case "token": answer.Append(e.Text); break;
                     case "sources": sources = e.Sources ?? []; break;
+                    case "cited": citedIndexes = e.Cited ?? []; break;
                     case "mode": isChat = e.Text == AskStreamQueryHandler.ChatMode; break;
                     case "error": failed = true; break;
                 }
@@ -61,7 +63,7 @@ public class ChatAskStreamQueryHandler(ISender sender, IRepository<ChatSession> 
         finally
         {
             // Lưu cả khi người dùng bấm Dừng hoặc ngắt kết nối: giữ phần đã sinh được.
-            await SaveAsync(session, request.Question, failed ? "" : answer.ToString(), sources, isChat);
+            await SaveAsync(session, request.Question, failed ? "" : answer.ToString(), sources, citedIndexes, isChat);
         }
     }
 
@@ -90,7 +92,8 @@ public class ChatAskStreamQueryHandler(ISender sender, IRepository<ChatSession> 
         return session;
     }
 
-    private async Task SaveAsync(ChatSession session, string question, string answer, IReadOnlyList<AskSourceDto> sources, bool isChat)
+    private async Task SaveAsync(ChatSession session, string question, string answer, IReadOnlyList<AskSourceDto> sources,
+        IReadOnlyList<int> citedIndexes, bool isChat)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var toSave = new List<ChatMessage>
@@ -101,7 +104,8 @@ public class ChatAskStreamQueryHandler(ISender sender, IRepository<ChatSession> 
         var text = answer.Trim();
         if (text.Length > 0)
         {
-            var cited = isChat ? new List<AskSourceDto>() : RagPrompt.KeepCited(text, sources)
+            // Lưu đúng nguồn server đã báo "cited" (kể cả trường hợp model quên ghi [n] mà bằng chứng mạnh).
+            var cited = isChat ? new List<AskSourceDto>() : (citedIndexes.Count > 0 ? sources.Where(s => citedIndexes.Contains(s.Index)).ToList() : RagPrompt.KeepCited(text, sources))
                 .Select(s => s with { Snippet = s.Snippet.Length <= SavedSnippetLength ? s.Snippet : s.Snippet[..SavedSnippetLength] + "…" })
                 .ToList();
             toSave.Add(new ChatMessage
