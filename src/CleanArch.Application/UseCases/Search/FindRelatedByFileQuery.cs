@@ -22,7 +22,7 @@ public class FindRelatedByFileQueryHandler(
     : IRequestHandler<FindRelatedByFileQuery, Result<RelatedDocumentsDto>>
 {
     public const long MaxFileBytes = 10L * 1024 * 1024;
-    public const string UnsupportedType = "Chỉ nhận file PDF, Word (.docx) hoặc văn bản (.txt).";
+    public const string UnsupportedType = "Chỉ nhận file PDF, Word (.docx), Excel (.xlsx) hoặc văn bản (.txt).";
     public const string TooLarge = "File quá lớn (tối đa 10 MB).";
     public const string NoText = "Không đọc được nội dung chữ trong file (file rỗng hoặc là bản scan).";
 
@@ -32,7 +32,7 @@ public class FindRelatedByFileQueryHandler(
     private const int MaxQuestionLength = 300;
     private const int MinKeywordLength = 4;
     private static readonly TimeSpan ExtractTimeout = TimeSpan.FromSeconds(30);
-    private static readonly string[] Allowed = [FileTypes.Pdf, FileTypes.Docx, FileTypes.Text];
+    private static readonly string[] Allowed = [FileTypes.Pdf, FileTypes.Docx, FileTypes.Xlsx, FileTypes.Text];
 
     public async Task<Result<RelatedDocumentsDto>> Handle(FindRelatedByFileQuery request, CancellationToken ct)
     {

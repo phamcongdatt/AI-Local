@@ -81,8 +81,8 @@ type View = 'chat' | 'history' | 'docs';
         }
         <div class="composer">
           <button type="button" class="mini attach" (click)="picker.click()" [disabled]="!ready() || asking()"
-                  title="Đính kèm file để tìm tài liệu liên quan (PDF, Word, txt; tối đa 10 MB)" aria-label="Đính kèm file">📎</button>
-          <input #picker type="file" hidden accept=".pdf,.docx,.txt" (change)="pickFile($event)" />
+                  title="Đính kèm file để tìm tài liệu liên quan (PDF, Word, Excel, txt; tối đa 10 MB)" aria-label="Đính kèm file">📎</button>
+          <input #picker type="file" hidden accept=".pdf,.docx,.xlsx,.txt" (change)="pickFile($event)" />
           <textarea rows="1" [ngModel]="question()" (ngModelChange)="question.set($event)" (keydown)="onKey($event)"
                     [disabled]="!ready()" placeholder="Nhập câu hỏi… (Enter để gửi)"></textarea>
           @if (asking()) {
