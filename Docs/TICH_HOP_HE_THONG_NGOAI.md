@@ -78,9 +78,8 @@ export function signedHeaders({ keyId, secret, user, principals }) {
 
 ## 3. Nạp tài liệu và phân quyền xem
 
-- Đẩy tài liệu: `POST /api/documents` (multipart: `file`, nhiều `acl` = principal được xem, tuỳ chọn `externalId` để cập nhật phiên bản).
-  Tài liệu vào connector Manual của **tenant của người gọi**.
-- Hoặc tạo connector loại Rest trong tenant (**Nguồn nạp**) và dùng API key của connector; tài liệu mang tenant của connector.
+- Hệ thống ngoài đẩy tài liệu qua **connector loại Rest** trong tenant (**Nguồn nạp**): `POST /api/connectors/{connectorId}/documents` với `X-Api-Key` của connector (multipart: `file`, nhiều `acl` = principal được xem, tuỳ chọn `externalId` để cập nhật phiên bản); tài liệu mang tenant của connector. Chữ ký HMAC (mục 2) chỉ dùng để đọc: hỏi đáp, tìm kiếm, token widget.
+- `POST /api/documents` (không qua connector) chỉ dành cho quản trị viên đăng nhập giao diện Vault; tài liệu vào connector Manual của tenant.
 - Tài liệu chỉ xem được khi principal của người gọi (sau khi mở rộng theo cây phân quyền) khớp một `acl` của tài liệu. Không có `acl` = không ai xem.
 
 ### 3b. Đẩy cây phân quyền (tuỳ chọn)
@@ -153,7 +152,9 @@ app.get('/kv/token', requireLogin, async (req, res) => {
 
 Muốn tự nhúng không dùng script: `<iframe src="https://KV_HOST/embed?t=ma-tenant">`, rồi khi nhận `postMessage {type:'kv:ready'}` hoặc `{type:'kv:need-token'}` từ khung thì gửi lại `{type:'kv:token', token, expiresAt}` tới đúng origin của Knowledge Vault.
 
-**Giới hạn của token widget:** chỉ gọi `/api/ask`, `/api/search`, `/api/chats` và mở tệp tài liệu (`/api/documents/{id}/file`); mọi API khác (quản trị, nạp tài liệu, tenant…) trả 403, kể cả khi người dùng là quản trị viên bên hệ thống khách. Token không có quyền quản trị. Quyền xem tài liệu vẫn theo principal đã ký, cộng cây phòng ban.
+**Các ngăn của widget:** *Hỏi đáp*, *Lịch sử* (mở lại, đổi tên, xoá cuộc trò chuyện của chính người dùng) và *Tài liệu* (cây phòng ban chỉ gồm tài liệu người đó được xem, bấm để mở tệp). Tải lên, sửa, xoá tài liệu và phân quyền **không** có trong widget; hệ thống khách làm qua máy chủ của mình (mục 3).
+
+**Giới hạn của token widget:** chỉ gọi `/api/ask`, `/api/search`, `/api/chats`, `/api/documents/tree` (cây tài liệu đã lọc theo quyền) và mở tệp tài liệu (`/api/documents/{id}/file`); mọi API khác (quản trị, nạp tài liệu, tenant…) trả 403, kể cả khi người dùng là quản trị viên bên hệ thống khách. Token không có quyền quản trị. Quyền xem tài liệu vẫn theo principal đã ký, cộng cây phòng ban.
 
 ## 6. Chưa có (giai đoạn sau)
 

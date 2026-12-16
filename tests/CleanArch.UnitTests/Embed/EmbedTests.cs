@@ -106,6 +106,7 @@ public class EmbedTests : IDisposable
     [InlineData("/api/chats")]
     [InlineData("/api/chats/5")]
     [InlineData("/api/documents/12/file")]
+    [InlineData("/api/documents/tree")]
     public async Task EmbedToken_AllowedPaths_PassThrough(string path) => Assert.Equal(200, await CallScope(path, embedToken: true));
 
     [Theory]
@@ -113,7 +114,7 @@ public class EmbedTests : IDisposable
     [InlineData("/api/tenants")]
     [InlineData("/api/documents")]
     [InlineData("/api/documents/12")]
-    [InlineData("/api/documents/tree")]
+    [InlineData("/api/documents/tree/1")]
     [InlineData("/api/acl/principal-edges")]
     [InlineData("/api/audit")]
     [InlineData("/api/embed/token")]

@@ -21,6 +21,25 @@ public class SignedIdentityVerifier(IReadOnlyDictionary<string, string> secretsB
         return Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), data));
     }
 
+    public TimeSpan MaxSkew => maxSkew;
+    public DateTimeOffset ServerTime => clock.GetUtcNow();
+
+    /// <summary>
+    /// Giải thích vì sao request không qua được <see cref="Verify"/>, chỉ dựa trên những gì không cần biết khoá:
+    /// thiếu header, timestamp sai định dạng hoặc lệch giờ. Còn lại luôn là <see cref="IntegrationErrorCodes.InvalidCredentials"/>,
+    /// nên không lộ keyId nào tồn tại.
+    /// </summary>
+    public string Diagnose(string? keyId, string? timestamp, string? user, string? signature)
+    {
+        if (string.IsNullOrWhiteSpace(keyId) || string.IsNullOrWhiteSpace(timestamp)
+            || string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(signature))
+            return IntegrationErrorCodes.MissingCredentials;
+        if (!long.TryParse(timestamp, out var ts)) return IntegrationErrorCodes.InvalidTimestamp;
+        return (clock.GetUtcNow() - DateTimeOffset.FromUnixTimeSeconds(ts)).Duration() > maxSkew
+            ? IntegrationErrorCodes.TimestampSkew
+            : IntegrationErrorCodes.InvalidCredentials;
+    }
+
     public Result<SignedIdentity> Verify(string? keyId, string? timestamp, string? user, string? principals, string? signature)
     {
         if (string.IsNullOrWhiteSpace(keyId) || string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(signature)

@@ -4,6 +4,7 @@ using CleanArch.Application.UseCases.Connectors.Queries;
 using CleanArch.Application.UseCases.Documents.Commands;
 using CleanArch.WebAPI.Models.Requests.Acl;
 using CleanArch.WebAPI.Models.Requests.Documents;
+using CleanArch.WebAPI.Security;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -22,7 +23,7 @@ public class ConnectorsController(ISender sender) : ControllerBase
     {
         var apiKey = Request.Headers[ApiKeyHeader].ToString();
         var auth = await sender.Send(new AuthenticateConnectorApiKeyQuery(connectorId, apiKey), ct);
-        if (!auth.IsSuccess) return Unauthorized(new { error = auth.Error });
+        if (!auth.IsSuccess) return Unauthorized(IntegrationProblem.Connector());
 
         await using var stream = req.File.OpenReadStream();
         var r = await sender.Send(new UploadDocumentCommand(
@@ -38,7 +39,7 @@ public class ConnectorsController(ISender sender) : ControllerBase
     public async Task<IActionResult> ReplacePrincipalEdges(long connectorId, [FromBody] ReplacePrincipalEdgesRequest req, CancellationToken ct)
     {
         var auth = await sender.Send(new AuthenticateConnectorApiKeyQuery(connectorId, Request.Headers[ApiKeyHeader].ToString()), ct);
-        if (!auth.IsSuccess) return Unauthorized(new { error = auth.Error });
+        if (!auth.IsSuccess) return Unauthorized(IntegrationProblem.Connector());
 
         var r = await sender.Send(new ReplacePrincipalEdgesCommand(req.ToEdgeDtos(), req.ToNodeDtos()), ct);
         return r.IsSuccess ? Ok(r.Value) : BadRequest(new { error = r.Error });

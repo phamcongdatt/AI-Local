@@ -3,7 +3,7 @@
 Cập nhật: 16/12/2026 (lần 9). Đối chiếu theo mã yêu cầu trong [SRS.md](SRS.md).
 
 **Quy ước trạng thái:** ✅ đã làm và có test · 🟡 làm một phần · ⬜ chưa làm.
-"Đã làm" nghĩa là có code và test đơn vị đạt (329/329); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
+"Đã làm" nghĩa là có code và test đơn vị đạt (337/337); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
 
 ## Tổng quan
 
@@ -17,7 +17,7 @@ Cập nhật: 16/12/2026 (lần 9). Đối chiếu theo mã yêu cầu trong [SR
 | 8 | Giao diện chat kiểu ChatGPT, lưu phiên và lịch sử trên server (ngoài SRS) | ✅ code xong; **cần áp dụng migration `AddChatSessions`**, chưa chạy thử thật |
 | 9 | Nhớ ngữ cảnh hội thoại trong phiên (viết lại câu hỏi nối tiếp) (ngoài SRS) | ✅ code xong, chưa chạy thử với Ollama; chưa có tóm tắt phiên dài, chưa nhớ giữa các phiên |
 | 10 | Đa tenant: cách ly dữ liệu theo hệ thống khách, cây phân quyền (phòng cha thấy phòng con), cây tài liệu, màn quản lý tenant, cổng đẩy cây bằng connector (ngoài SRS) | ✅ đã deploy dev; xem `TICH_HOP_HE_THONG_NGOAI.md`. Chưa làm: JWT của IdP ngoài, secret theo tenant trong DB |
-| 11 | Widget nhúng (iframe `/embed` + `embed.js` + `POST /api/embed/token`, token ngắn hạn giới hạn phạm vi, origin nhúng theo tenant; ngoài SRS, FR-UI-008) | ✅ code xong, **cần áp dụng migration `AddTenantEmbedOrigins`**; chưa thử với hệ thống khách thật |
+| 11 | Widget nhúng (iframe `/embed` + `embed.js` + `POST /api/embed/token`, token ngắn hạn giới hạn phạm vi, origin nhúng theo tenant; ngăn Lịch sử và Tài liệu trong widget; ngoài SRS, FR-UI-008) | ✅ code xong, **cần áp dụng migration `AddTenantEmbedOrigins`**; chưa thử với hệ thống khách thật |
 
 ## Chi tiết theo SRS
 

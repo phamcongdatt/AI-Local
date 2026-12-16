@@ -1,16 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { DocumentTree, DocumentTreeItem, DocumentTreeNode } from '../../core/models';
+import { UNGROUPED, buildTreeRows } from '../../core/doc-tree-rows';
+import { DocumentTree, DocumentTreeItem } from '../../core/models';
 
-type Row =
-  | { kind: 'dept'; key: string; name: string; depth: number; count: number; open: boolean; empty: boolean }
-  | { kind: 'doc'; key: string; depth: number; doc: DocumentTreeItem };
-
-const UNGROUPED = '__ungrouped__';
 const STATUS_LABEL: Record<number, string> = { 0: 'Chờ xử lý', 1: 'Đang xử lý', 3: 'Lỗi' };
-
-/** Bỏ dấu + chữ thường để tìm không phân biệt dấu. */
-const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
 
 @Component({
   selector: 'app-doc-tree',
@@ -114,39 +107,7 @@ export class DocTreePage implements OnInit {
   protected readonly deptCount = computed(() => this.tree()?.nodes.length ?? 0);
   protected readonly docCount = computed(() => this.tree()?.documents.length ?? 0);
 
-  protected readonly rows = computed<Row[]>(() => {
-    const t = this.tree();
-    if (!t) return [];
-    const needle = plain(this.q().trim());
-    const searching = needle.length > 0;
-    const closed = this.collapsed();
-
-    const docs = searching ? t.documents.filter(d => plain(d.title).includes(needle)) : t.documents;
-    const children = new Map<string | null, DocumentTreeNode[]>();
-    for (const n of t.nodes) children.set(n.parentPrincipal, [...(children.get(n.parentPrincipal) ?? []), n]);
-
-    const docsOf = (key: string) => docs.filter(d => key === UNGROUPED ? d.departments.length === 0 : d.departments.includes(key));
-    const countUnder = (key: string): number => {
-      const ids = new Set<number>();
-      const walk = (k: string) => { docsOf(k).forEach(d => ids.add(d.id)); (children.get(k) ?? []).forEach(c => walk(c.principal)); };
-      walk(key);
-      return ids.size;
-    };
-
-    const out: Row[] = [];
-    const add = (key: string, name: string, depth: number) => {
-      const count = key === UNGROUPED ? docsOf(key).length : countUnder(key);
-      if (searching && count === 0) return; // đang tìm: ẩn nhánh không có kết quả
-      const open = searching || !closed.has(key);
-      out.push({ kind: 'dept', key, name, depth, count, open, empty: count === 0 });
-      if (!open) return;
-      (children.get(key) ?? []).forEach(c => add(c.principal, c.name, depth + 1));
-      docsOf(key).forEach(d => out.push({ kind: 'doc', key: `${key}#${d.id}`, depth: depth + 1, doc: d }));
-    };
-    (children.get(null) ?? []).forEach(n => add(n.principal, n.name, 0));
-    if (docsOf(UNGROUPED).length > 0) add(UNGROUPED, 'Chưa phân phòng ban', 0);
-    return out;
-  });
+  protected readonly rows = computed(() => buildTreeRows(this.tree(), this.q(), this.collapsed()));
 
   ngOnInit(): void {
     void this.reload();
