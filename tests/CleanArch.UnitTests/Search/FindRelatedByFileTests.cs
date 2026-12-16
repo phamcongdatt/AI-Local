@@ -42,6 +42,18 @@ public class FindRelatedByFileTests
     }
 
     [Fact]
+    public async Task ExcelFile_IsAccepted()
+    {
+        using var h = new SearchHarness();
+        await h.AddDocument("Bảo hành chung", Staff, ("điều khoản bảo hành thiết bị", [1, 0, 0]));
+
+        var r = await Handler(h, Content).Handle(Query("bang.xlsx", Staff), default);
+
+        Assert.True(r.IsSuccess);
+        Assert.Equal(["Bảo hành chung"], r.Value!.Items.Select(i => i.DocumentTitle));
+    }
+
+    [Fact]
     public async Task NoPrincipals_ReturnsNothing()
     {
         using var h = new SearchHarness();

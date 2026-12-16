@@ -301,7 +301,7 @@ Kết quả luôn giới hạn theo tenant của bạn và principal của ngư�
 
 ### Tìm tài liệu liên quan bằng file
 
-Người dùng bấm 📎 trong widget để gửi một file (PDF, Word `.docx`, `.txt`; tối đa 10 MB). Vault đọc file trong bộ nhớ, lấy từ khoá chính rồi trả về các tài liệu liên quan **chỉ trong phạm vi người đó có quyền xem**. File không được lưu vào kho. Từ máy chủ của bạn có thể gọi `POST /api/search/by-file` (multipart: `file`, `question` tuỳ chọn) với 5 header HMAC như `/api/search`. Mỗi tài liệu trả một dòng kèm đoạn trích tốt nhất và `keywords` đã dùng để tìm.
+Người dùng bấm 📎 trong widget để gửi một file (PDF, Word `.docx`, Excel `.xlsx`, `.txt`; tối đa 10 MB). Vault đọc file trong bộ nhớ, lấy từ khoá chính rồi trả về các tài liệu liên quan **chỉ trong phạm vi người đó có quyền xem**. File không được lưu vào kho. Từ máy chủ của bạn có thể gọi `POST /api/search/by-file` (multipart: `file`, `question` tuỳ chọn) với 5 header HMAC như `/api/search`. Mỗi tài liệu trả một dòng kèm đoạn trích tốt nhất và `keywords` đã dùng để tìm.
 
 Khi widget tải lại, nó tự mở lại cuộc trò chuyện gần nhất của người dùng (lịch sử lưu ở Vault theo từng người, không lưu ở trình duyệt).
 

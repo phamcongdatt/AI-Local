@@ -135,8 +135,8 @@ const MAX_COMPOSER_ROWS = 6;
                 <button type="button" class="link" (click)="file.set(null)" aria-label="Bỏ file">✕</button></div>
             }
             <div class="tools">
-              <button type="button" class="link" (click)="picker.click()" title="Đính kèm file để tìm tài liệu liên quan (PDF, Word, txt; tối đa 10 MB)"><i class="pi pi-paperclip"></i> Đính kèm file</button>
-              <input #picker type="file" hidden accept=".pdf,.docx,.txt" (change)="pickFile($event)" />
+              <button type="button" class="link" (click)="picker.click()" title="Đính kèm file để tìm tài liệu liên quan (PDF, Word, Excel, txt; tối đa 10 MB)"><i class="pi pi-paperclip"></i> Đính kèm file</button>
+              <input #picker type="file" hidden accept=".pdf,.docx,.xlsx,.txt" (change)="pickFile($event)" />
               <button type="button" class="link" (click)="showFilters.set(!showFilters())"><i class="pi pi-sliders-h"></i> Bộ lọc</button>
               <span class="grow"></span>
               @if (asking()) {
