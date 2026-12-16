@@ -4,7 +4,7 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AnswerPart, ChatLine, answerParts, citedSources, newLine } from '../../core/chat-line';
 import { buildTreeRows } from '../../core/doc-tree-rows';
-import { AskSource, ChatSessionItem, DocumentTree, RelatedDocuments } from '../../core/models';
+import { AskSource, ChatSessionItem, DocumentTree } from '../../core/models';
 
 /** Thư mời nhận token từ trang cha (hệ thống khách). Chỉ tin message do chính trang cha gửi; ai được làm trang cha đã bị `frame-ancestors` quyết định ở server. */
 const MSG_TOKEN = 'kv:token';
@@ -56,20 +56,6 @@ type View = 'chat' | 'history' | 'docs';
                 }
               </div>
             }
-          }
-          @if (related(); as r) {
-            <div class="source">
-              <div class="row"><strong class="grow">Tài liệu liên quan tới file «{{ r.fileName }}»</strong>
-                <button type="button" class="mini" (click)="related.set(null)" aria-label="Đóng">✕</button></div>
-              <p class="muted">Tìm theo từ khoá: {{ r.keywords.join(', ') }}</p>
-              @for (h of r.items; track h.chunkId) {
-                <div class="hit">
-                  <button type="button" class="cite" (click)="openDoc(h.documentId)">{{ h.documentTitle }}</button>
-                  @if (h.pageNumber) { <span class="muted"> — trang {{ h.pageNumber }}</span> }
-                  <p class="snippet">{{ h.snippet }}</p>
-                </div>
-              } @empty { <p class="muted">Không tìm thấy tài liệu nào bạn có quyền xem.</p> }
-            </div>
           }
         </div>
       </div>
@@ -201,7 +187,6 @@ export class EmbedPage implements OnInit, OnDestroy {
   protected readonly collapsed = signal<Set<string>>(new Set());
   protected readonly rows = computed(() => buildTreeRows(this.tree(), this.q(), this.collapsed()));
 
-  protected readonly related = signal<RelatedDocuments | null>(null);
   protected readonly file = signal<File | null>(null);
   private restored = false;
 
@@ -284,8 +269,15 @@ export class EmbedPage implements OnInit, OnDestroy {
   /** Có file đính kèm thì gửi = tìm tài liệu liên quan tới file (kèm câu hỏi nếu có); file không được lưu. */
   private async searchByFile(f: File): Promise<void> {
     try {
-      const r = await this.api.searchByFile(f, this.question());
-      this.related.set(r);
+      const text = this.question().trim();
+      const r = await this.api.searchByFile(f, text, this.sessionId);
+      // Server đã lưu lượt này vào phiên chat; hiện đúng như khi mở lại phiên.
+      this.lines.update(list => [
+        ...list,
+        newLine('user', text ? `📎 ${f.name}\n${text}` : `📎 ${f.name}`, false),
+        { ...newLine('assistant', r.reply, false), sources: r.sources },
+      ]);
+      if (r.sessionId !== null) this.sessionId = r.sessionId;
       this.file.set(null);
       this.question.set('');
       this.scrollToBottom();
@@ -311,7 +303,6 @@ export class EmbedPage implements OnInit, OnDestroy {
   protected async ask(): Promise<void> {
     if (!this.canSubmit() || this.asking()) return;
     this.error.set('');
-    this.related.set(null);
     this.asking.set(true);
     if (!(await this.ensureToken())) {
       this.error.set('Phiên đã hết hạn và chưa làm mới được. Hãy tải lại trang.');

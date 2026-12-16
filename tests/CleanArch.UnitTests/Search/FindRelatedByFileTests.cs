@@ -1,7 +1,11 @@
 using System.Text;
 using CleanArch.Application.Common;
 using CleanArch.Application.Interfaces;
+using CleanArch.Application.UseCases.Chats;
 using CleanArch.Application.UseCases.Search;
+using CleanArch.Domain.Entities;
+using CleanArch.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace CleanArch.UnitTests.Search;
 
@@ -20,10 +24,11 @@ public class FindRelatedByFileTests
     }
 
     private static FindRelatedByFileQueryHandler Handler(SearchHarness h, string text, bool fail = false) =>
-        new([new FakeExtractor(text, fail)], h.Hybrid(), h.Audit());
+        new([new FakeExtractor(text, fail)], h.Hybrid(), h.Audit(),
+            new EfRepository<ChatSession>(h.Ctx), new EfRepository<ChatMessage>(h.Ctx), new UnitOfWork(h.Ctx), TimeProvider.System);
 
-    private static FindRelatedByFileQuery Query(string name, string[] principals, int size = 10) =>
-        new(name, new MemoryStream(Encoding.UTF8.GetBytes(new string('a', size))), null, principals, UserKey: "an");
+    private static FindRelatedByFileQuery Query(string name, string[] principals, int size = 10, long? sessionId = null, string user = "an") =>
+        new(name, new MemoryStream(Encoding.UTF8.GetBytes(new string('a', size))), null, principals, UserKey: user, SessionId: sessionId);
 
     private const string Content = "hợp đồng bảo hành thiết bị bảo hành thiết bị hợp đồng";
 
@@ -89,5 +94,50 @@ public class FindRelatedByFileTests
         using var h = new SearchHarness();
         Assert.Equal(FindRelatedByFileQueryHandler.NoText, (await Handler(h, "  ").Handle(Query("a.txt", Staff), default)).Error);
         Assert.Equal("File hỏng.", (await Handler(h, "x", fail: true).Handle(Query("a.pdf", Staff), default)).Error);
+    }
+
+    [Fact]
+    public async Task DocumentMatchingOnlyOneKeyword_IsNotRelated()
+    {
+        using var h = new SearchHarness();
+        await h.AddDocument("Bảo hành chung", Staff, ("điều khoản bảo hành thiết bị hợp đồng", [1, 0, 0]));
+        await h.AddDocument("Nghỉ phép", Staff, ("quy định nghỉ phép hợp lệ", [0, 1, 0]));
+
+        var r = await Handler(h, Content).Handle(Query("hd.txt", Staff), default);
+
+        Assert.Equal(["Bảo hành chung"], r.Value!.Items.Select(i => i.DocumentTitle));
+    }
+
+    [Fact]
+    public async Task Search_IsSavedAsNewChatSession_WithSources()
+    {
+        using var h = new SearchHarness();
+        await h.AddDocument("Bảo hành chung", Staff, ("điều khoản bảo hành thiết bị", [1, 0, 0]));
+
+        var r = (await Handler(h, Content).Handle(Query("hd.txt", Staff), default)).Value!;
+
+        Assert.NotNull(r.SessionId);
+        var detail = (await new GetChatSessionQueryHandler(new EfRepository<ChatSession>(h.Ctx), new EfRepository<ChatMessage>(h.Ctx))
+            .Handle(new GetChatSessionQuery("an", r.SessionId!.Value), default)).Value!;
+        Assert.Equal(["user", "assistant"], detail.Messages.Select(m => m.Role));
+        Assert.Contains("hd.txt", detail.Messages[0].Content);
+        Assert.Equal(["Bảo hành chung"], detail.Messages[1].Sources.Select(s => s.DocumentTitle));
+        Assert.Contains("[1]", detail.Messages[1].Content);
+    }
+
+    [Fact]
+    public async Task Search_IsAppendedToExistingSession_AndOtherUsersSessionIsRejected()
+    {
+        using var h = new SearchHarness();
+        await h.AddDocument("Bảo hành chung", Staff, ("điều khoản bảo hành thiết bị", [1, 0, 0]));
+        var first = (await Handler(h, Content).Handle(Query("a.txt", Staff), default)).Value!;
+
+        var again = (await Handler(h, Content).Handle(Query("b.txt", Staff, sessionId: first.SessionId), default)).Value!;
+        Assert.Equal(first.SessionId, again.SessionId);
+        Assert.Equal(4, await h.Ctx.ChatMessages.CountAsync(m => m.SessionId == first.SessionId));
+
+        var other = await Handler(h, Content).Handle(Query("c.txt", Staff, sessionId: first.SessionId, user: "binh"), default);
+        Assert.Equal(ChatErrors.NotFound, other.Error);
+        Assert.Equal(4, await h.Ctx.ChatMessages.CountAsync(m => m.SessionId == first.SessionId));
     }
 }
