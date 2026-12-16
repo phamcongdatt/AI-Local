@@ -13,6 +13,7 @@ const ACTIONS: { value: string; label: string }[] = [
   { value: 'acl.sync', label: 'acl.sync — đồng bộ quyền' },
   { value: 'document.upload', label: 'document.upload — tải tài liệu / phiên bản mới' },
   { value: 'document.purge', label: 'document.purge — tự xoá vĩnh viễn sau 30 ngày' },
+  { value: 'auth.admin-token', label: 'auth.admin-token — hệ thống khách đổi chữ ký lấy token quản trị' },
   { value: 'document.trash-request', label: 'document.trash-request — yêu cầu xoá' },
   { value: 'document.trash-approve', label: 'document.trash-approve — duyệt xoá' },
   { value: 'document.trash-reject', label: 'document.trash-reject — từ chối xoá' },

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
@@ -47,7 +47,7 @@ import { errorMessage } from '../../core/api.service';
     .check { display: flex; align-items: center; gap: .5rem; margin-bottom: 1rem; font-size: .92rem; }
   `,
 })
-export class LoginPage {
+export class LoginPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
@@ -58,6 +58,19 @@ export class LoginPage {
   protected readonly tenantId = signal(1);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+
+  /** Hệ thống khách chuyển người dùng tới /login#token=... (token đổi từ chữ ký HMAC): đăng nhập luôn rồi xoá token khỏi thanh địa chỉ. */
+  ngOnInit(): void {
+    const token = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token');
+    if (!token) return;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    try {
+      this.auth.signInWithToken(token);
+      void this.router.navigate([this.auth.isAdmin() || this.auth.canApproveTrash() ? '/documents' : '/ask']);
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
 
   protected async submit(): Promise<void> {
     this.busy.set(true);

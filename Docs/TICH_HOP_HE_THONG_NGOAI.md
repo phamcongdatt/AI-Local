@@ -123,6 +123,18 @@ Cây có vòng hoặc principal tự làm cha chính nó bị từ chối. Nên 
 - Mọi bước đều ghi vào **nhật ký truy cập** của Vault (không phải lịch sử chat): `document.trash-request`, `document.trash-approve`, `document.trash-reject`, `document.restore`. Tải tài liệu lên (kể cả ra phiên bản mới) ghi `document.upload`: người dùng là quản trị viên, hoặc `connector:{id}` khi đẩy qua API key. Tải lại đúng nội dung đã có thì không ghi. Việc tự xoá vĩnh viễn sau 30 ngày ghi `document.purge` với người dùng `system`, kèm tên các tài liệu đã xoá.
 - Nguồn nạp kiểu quét (watch folder) tự nạp file không ghi `document.upload`; xem lịch sử các lần quét ở nút "Lịch sử chạy" của Nguồn nạp.
 
+### 3d. Quản trị tenant bằng chữ ký HMAC (`POST /api/auth/admin-token`)
+
+Để người của hệ thống khách tự vào giao diện Vault quản lý dữ liệu của **tenant mình** (tài liệu, thùng rác, phân quyền, nhật ký), máy chủ khách đổi chữ ký HMAC lấy JWT ngắn hạn. **Mặc định tắt.**
+
+- Bật cho từng khoá: `Auth__SignedIdentity__AdminExchangeKeys__0={keyId}` (biến môi trường của Vault). Thời gian sống token: `Auth__SignedIdentity__AdminTokenMinutes` (mặc định 30, tối đa 240).
+- Ký như mọi request HMAC (5 header), trong danh sách principal **phải cố ý ký kèm** `role:vault-admin` (quản trị tenant) hoặc `role:doc-approver` (chỉ duyệt xoá, không có quyền quản trị khác). Thiếu một trong hai: 403.
+- Tenant do khoá quyết định; JWT cấp ra chỉ thấy dữ liệu của tenant đó. Không bao giờ có quyền superadmin hay quản lý tenant khác.
+- Mỗi lần đổi token ghi `auth.admin-token` vào nhật ký truy cập.
+- Chuyển người dùng tới `/login#token={token}` để giao diện Vault tự đăng nhập (dùng `#`, không dùng `?`).
+- Để đề nghị xoá tài liệu đã đẩy lên, connector gọi `POST /api/connectors/{id}/trash-requests` (`{externalId, reason}`, header `X-Api-Key`). Chỉ tạo yêu cầu chờ duyệt, ghi `document.trash-request` với người dùng `connector:{id}`; người duyệt trong tenant quyết định.
+- Khoá bị lộ thì kẻ nắm khoá tự ký được quyền quản trị tenant: chỉ bật cho khoá dùng ở máy chủ, và xoay khoá khi nghi ngờ.
+
 ## 4. Hỏi đáp / tìm kiếm
 
 `POST /api/search`, `POST /api/ask`, `POST /api/ask/stream` với bộ header ký ở mục 2. Kết quả luôn giới hạn theo tenant và principal của người gọi.

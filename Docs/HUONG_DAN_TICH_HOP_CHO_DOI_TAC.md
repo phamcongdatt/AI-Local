@@ -214,7 +214,7 @@ Content-Type: application/json
 3. Khi duyệt, cả chuỗi phiên bản vào **thùng rác**: biến khỏi hỏi đáp, tìm kiếm và cây tài liệu. Chỉ người duyệt thấy thùng rác và bấm "Khôi phục".
 4. Quá **30 ngày** không khôi phục thì tự xoá vĩnh viễn (cả nội dung đã nạp và file gốc).
 
-Khôi phục bị từ chối nếu trong lúc đó đã có tài liệu cùng tên hiện hành; xử lý bản mới trước. Nếu bạn cần xoá một tài liệu đã đẩy lên, hãy nhờ quản trị viên Vault làm theo quy trình trên. Mọi bước (yêu cầu, duyệt, từ chối, khôi phục, tự xoá sau 30 ngày) và mỗi lần bạn đẩy tài liệu hoặc phiên bản mới lên đều được ghi vào nhật ký truy cập của Vault (không phải lịch sử chat).
+Khôi phục bị từ chối nếu trong lúc đó đã có tài liệu cùng tên hiện hành; xử lý bản mới trước. Nếu bạn cần xoá một tài liệu đã đẩy lên, hãy **đề nghị xoá bằng API key connector** (`POST /api/connectors/{ConnectorId}/trash-requests`, body `{"externalId": "...", "reason": "..."}`, trả 202; 404 nếu không có tài liệu hiện hành với `externalId` đó; 400 nếu đã có yêu cầu chờ duyệt). Đây chỉ là **yêu cầu**: connector không tự xoá được, người duyệt trong tenant của bạn duyệt trên giao diện Vault (xem mục 6a). Mọi bước (yêu cầu, duyệt, từ chối, khôi phục, tự xoá sau 30 ngày) và mỗi lần bạn đẩy tài liệu hoặc phiên bản mới lên đều được ghi vào nhật ký truy cập của Vault (không phải lịch sử chat).
 
 ## 5. Nhúng widget hỏi đáp vào trang của bạn
 
@@ -328,7 +328,18 @@ Các cuộc trò chuyện (lịch sử chat) lưu ở Vault theo từng `X-Ident
 > - **Cuộc trò chuyện** (lịch sử chat): nội dung hỏi và đáp của từng người, chỉ chính họ xem được, qua `/api/chats` hoặc ngăn "Cuộc trò chuyện" của widget.
 > - **Nhật ký truy cập** (audit): bản ghi của Vault về ai đã tìm, hỏi, mở tài liệu, duyệt xoá… Chỉ quản trị viên Vault xem trên giao diện Vault, không có API cho khoá HMAC và không hiện trong widget.
 
-Các API quản trị (tải lên, yêu cầu xoá, thùng rác, phiên bản, phân quyền, tenant) **không** mở cho khoá HMAC; chỉ quản trị viên Vault dùng trên giao diện của Vault.
+Các API quản trị (`POST /api/documents`, thùng rác, phiên bản, phân quyền, nhật ký, tenant) **không** mở cho khoá HMAC hay khoá connector; chỉ dùng được bằng JWT quản trị trên giao diện Vault. Khoá connector chỉ đẩy tài liệu, đẩy cây phân quyền và **đề nghị** xoá (mục 4).
+
+### 6a. Tự quản lý dữ liệu của tenant mình trên giao diện Vault
+
+Quản trị viên bên bạn không cần nhờ quản trị viên Vault: máy chủ của bạn đổi chữ ký HMAC lấy JWT ngắn hạn rồi chuyển người dùng sang giao diện Vault. Tính năng **mặc định tắt**; nhờ quản trị viên Vault bật cho `keyId` của bạn (`AdminExchangeKeys`).
+
+1. Máy chủ của bạn gọi `POST /api/auth/admin-token`, ký như mọi request HMAC (5 header). Trong danh sách principal **phải cố ý ký kèm** `role:vault-admin` (quản trị tenant) hoặc `role:doc-approver` (chỉ duyệt xoá). Thiếu: 403.
+2. Nhận `{ token, expiresAt, ... }` (hết hạn sau khoảng 30 phút). JWT chỉ thấy dữ liệu của **tenant của khoá**, không bao giờ có quyền quản lý tenant khác.
+3. Chuyển trình duyệt người dùng tới `https://{host-vault}/login#token={token}`. Giao diện tự đăng nhập, xoá token khỏi thanh địa chỉ và mở trang Tài liệu. Dùng phần `#` (không phải `?`) để token không đi vào log máy chủ.
+4. Quản trị tenant dùng được tab Quản lý, Thùng rác, Phân quyền, Nguồn nạp, Nhật ký truy cập của **tenant mình**. Người chỉ có `role:doc-approver` chỉ vào được thùng rác để duyệt hoặc khôi phục.
+
+Mỗi lần đổi token được ghi `auth.admin-token` vào nhật ký truy cập. Khoá HMAC bị lộ thì kẻ có khoá tự ký được quyền quản trị tenant: chỉ bật cho khoá dùng ở máy chủ và xoay khoá khi nghi ngờ.
 
 Kết quả luôn giới hạn theo tenant của bạn và principal của người dùng được ký. Không gọi trực tiếp từ trình duyệt bằng secret; hãy gọi qua máy chủ của bạn, hoặc dùng widget (mục 5).
 
