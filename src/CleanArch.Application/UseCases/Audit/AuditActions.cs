@@ -3,6 +3,7 @@ namespace CleanArch.Application.UseCases.Audit;
 public static class AuditActions
 {
     public const string Search = "search";
+    public const string SearchByFile = "search.file";
     public const string Ask = "ask";
     public const string FileOpen = "file.open";
     public const string FileDenied = "file.denied";

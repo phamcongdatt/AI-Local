@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
   AskEvent, AuditPage, ChatSessionDetail, ChatSessionItem, Connector, ConnectorRun, ConnectorSyncResult, CreatedConnector, DocumentDetail, DocumentPage, DocumentTree,
-  SearchFilterValue, SearchResult, Tenant, UploadResult, UserPrincipals, ConnectorType,
+  RelatedDocuments, SearchFilterValue, SearchResult, Tenant, UploadResult, UserPrincipals, ConnectorType,
 } from './models';
 
 /** Lấy thông báo lỗi tiếng Việt từ response `{ error }` của server. */
@@ -25,6 +25,14 @@ export class ApiService {
 
   search(query: string, filter: SearchFilterValue, page = 1, pageSize = 10): Promise<SearchResult> {
     return firstValueFrom(this.http.post<SearchResult>('/api/search', { query, page, pageSize, ...filter }));
+  }
+
+  /** Gửi một file để tìm tài liệu liên quan trong phạm vi quyền; file không được lưu vào kho. */
+  searchByFile(file: File, question = ''): Promise<RelatedDocuments> {
+    const form = new FormData();
+    form.append('file', file);
+    if (question.trim()) form.append('question', question.trim());
+    return firstValueFrom(this.http.post<RelatedDocuments>('/api/search/by-file', form));
   }
 
   /** Hỏi đáp có streaming (SSE qua fetch vì EventSource không gửi được header Authorization). */

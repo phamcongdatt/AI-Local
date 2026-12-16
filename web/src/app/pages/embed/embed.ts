@@ -4,7 +4,7 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AnswerPart, ChatLine, answerParts, citedSources, newLine } from '../../core/chat-line';
 import { buildTreeRows } from '../../core/doc-tree-rows';
-import { AskSource, ChatSessionItem, DocumentTree } from '../../core/models';
+import { AskSource, ChatSessionItem, DocumentTree, RelatedDocuments } from '../../core/models';
 
 /** Thư mời nhận token từ trang cha (hệ thống khách). Chỉ tin message do chính trang cha gửi; ai được làm trang cha đã bị `frame-ancestors` quyết định ở server. */
 const MSG_TOKEN = 'kv:token';
@@ -57,12 +57,32 @@ type View = 'chat' | 'history' | 'docs';
               </div>
             }
           }
+          @if (related(); as r) {
+            <div class="source">
+              <div class="row"><strong class="grow">Tài liệu liên quan tới file «{{ r.fileName }}»</strong>
+                <button type="button" class="mini" (click)="related.set(null)" aria-label="Đóng">✕</button></div>
+              <p class="muted">Tìm theo từ khoá: {{ r.keywords.join(', ') }}</p>
+              @for (h of r.items; track h.chunkId) {
+                <div class="hit">
+                  <button type="button" class="cite" (click)="openDoc(h.documentId)">{{ h.documentTitle }}</button>
+                  @if (h.pageNumber) { <span class="muted"> — trang {{ h.pageNumber }}</span> }
+                  <p class="snippet">{{ h.snippet }}</p>
+                </div>
+              } @empty { <p class="muted">Không tìm thấy tài liệu nào bạn có quyền xem.</p> }
+            </div>
+          }
         </div>
       </div>
 
       <footer class="composer-wrap">
         @if (error()) { <p class="error">{{ error() }}</p> }
+        @if (file(); as f) {
+          <div class="chip"><span>📎 {{ f.name }}</span><button type="button" class="mini" (click)="file.set(null)" aria-label="Bỏ file">✕</button></div>
+        }
         <div class="composer">
+          <button type="button" class="mini attach" (click)="picker.click()" [disabled]="!ready() || asking()"
+                  title="Đính kèm file để tìm tài liệu liên quan (PDF, Word, txt; tối đa 10 MB)" aria-label="Đính kèm file">📎</button>
+          <input #picker type="file" hidden accept=".pdf,.docx,.txt" (change)="pickFile($event)" />
           <textarea rows="1" [ngModel]="question()" (ngModelChange)="question.set($event)" (keydown)="onKey($event)"
                     [disabled]="!ready()" placeholder="Nhập câu hỏi… (Enter để gửi)"></textarea>
           @if (asking()) {
@@ -152,6 +172,9 @@ type View = 'chat' | 'history' | 'docs';
     .composer:focus-within { border-color: var(--kv-primary); box-shadow: 0 0 0 3px var(--kv-primary-soft); }
     .composer textarea { flex: 1; min-width: 0; border: 0; resize: none; font: inherit; padding: .25rem .2rem; box-shadow: none !important; max-height: 8rem; }
     .composer textarea:focus { outline: none; }
+    .attach { font-size: 1.1rem; }
+    .chip { display: flex; align-items: center; gap: .4rem; font-size: .85rem; margin-bottom: .3rem; }
+    .hit { margin-top: .4rem; }
   `,
 })
 export class EmbedPage implements OnInit, OnDestroy {
@@ -178,7 +201,11 @@ export class EmbedPage implements OnInit, OnDestroy {
   protected readonly collapsed = signal<Set<string>>(new Set());
   protected readonly rows = computed(() => buildTreeRows(this.tree(), this.q(), this.collapsed()));
 
-  protected readonly canSubmit = computed(() => this.ready() && this.question().trim().length > 0);
+  protected readonly related = signal<RelatedDocuments | null>(null);
+  protected readonly file = signal<File | null>(null);
+  private restored = false;
+
+  protected readonly canSubmit = computed(() => this.ready() && (this.question().trim().length > 0 || this.file() !== null));
 
   /** Tuỳ biến màu qua query (?primary=%230a7&theme=dark), giá trị được kiểm tra chặt trước khi đưa vào CSS. */
   @HostBinding('style') get theme(): Record<string, string> {
@@ -212,6 +239,7 @@ export class EmbedPage implements OnInit, OnDestroy {
     this.ready.set(true);
     this.error.set('');
     this.onToken?.();
+    void this.restoreLastSession();
   }
 
   private post(message: object): void {
@@ -247,15 +275,51 @@ export class EmbedPage implements OnInit, OnDestroy {
     this.lines.update(list => list.map((m, i) => (i === list.length - 1 ? { ...m, ...change(m) } : m)));
   }
 
+  protected pickFile(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    this.file.set(input.files?.[0] ?? null);
+    input.value = '';
+  }
+
+  /** Có file đính kèm thì gửi = tìm tài liệu liên quan tới file (kèm câu hỏi nếu có); file không được lưu. */
+  private async searchByFile(f: File): Promise<void> {
+    try {
+      const r = await this.api.searchByFile(f, this.question());
+      this.related.set(r);
+      this.file.set(null);
+      this.question.set('');
+      this.scrollToBottom();
+    } catch (err) {
+      this.error.set(errorMessage(err));
+    } finally {
+      this.asking.set(false);
+    }
+  }
+
+  /** Mở lại cuộc trò chuyện gần nhất của người dùng khi widget vừa tải, để tải lại trang không mất hội thoại. */
+  private async restoreLastSession(): Promise<void> {
+    if (this.restored || this.sessionId !== null || this.lines().length) return;
+    this.restored = true;
+    try {
+      const last = (await this.api.listChats())[0];
+      if (last && this.sessionId === null && !this.lines().length) await this.openSession(last.id);
+    } catch {
+      // Không khôi phục được thì bắt đầu cuộc trò chuyện mới, không báo lỗi.
+    }
+  }
+
   protected async ask(): Promise<void> {
     if (!this.canSubmit() || this.asking()) return;
     this.error.set('');
+    this.related.set(null);
     this.asking.set(true);
     if (!(await this.ensureToken())) {
       this.error.set('Phiên đã hết hạn và chưa làm mới được. Hãy tải lại trang.');
       this.asking.set(false);
       return;
     }
+    const f = this.file();
+    if (f) return this.searchByFile(f);
 
     const text = this.question().trim();
     this.question.set('');
