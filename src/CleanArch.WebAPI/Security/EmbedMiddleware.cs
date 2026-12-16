@@ -40,7 +40,7 @@ public class EmbedFrameMiddleware(RequestDelegate next)
 /// </summary>
 public partial class EmbedScopeMiddleware(RequestDelegate next)
 {
-    [GeneratedRegex(@"^/api/(ask|search|chats)(/|$)|^/api/documents/\d+/file/?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^/api/(ask|search|chats)(/|$)|^/api/documents/tree/?$|^/api/documents/\d+/file/?$", RegexOptions.IgnoreCase)]
     private static partial Regex Allowed();
 
     public async Task InvokeAsync(HttpContext context)

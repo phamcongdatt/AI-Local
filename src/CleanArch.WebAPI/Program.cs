@@ -97,6 +97,7 @@ app.UseStaticFiles();
 
 app.UseCors("Frontend");
 
+app.UseMiddleware<AuthProblemMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<EmbedScopeMiddleware>();
 app.UseAuthorization();
