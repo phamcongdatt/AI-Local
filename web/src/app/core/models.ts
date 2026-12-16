@@ -16,7 +16,10 @@ export interface SearchHit {
   pageNumber: number | null; ordinal: number; snippet: string; score: number;
 }
 export interface SearchResult { page: number; pageSize: number; total: number; items: SearchHit[]; }
-export interface RelatedDocuments { fileName: string; keywords: string[]; items: SearchHit[]; }
+/** Kết quả tìm tài liệu liên quan tới file; `reply` và `sources` là lượt đã được server lưu vào phiên chat `sessionId`. */
+export interface RelatedDocuments {
+  fileName: string; keywords: string[]; items: SearchHit[]; sessionId: number | null; reply: string; sources: AskSource[];
+}
 export interface SearchFilterValue { connectorId?: number | null; mimeType?: string | null; from?: string | null; to?: string | null; }
 
 export interface AskSource {

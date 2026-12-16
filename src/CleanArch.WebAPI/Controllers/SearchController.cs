@@ -39,7 +39,7 @@ public class SearchController(ISender sender, IPrincipalResolver principals) : C
 
         var filter = new SearchFilter(AllDocuments: caller.IsAdmin);
         var r = await sender.Send(
-            new FindRelatedByFileQuery(req.File.FileName, buffer, req.Question, caller.Principals, filter, caller.UserKey), ct);
+            new FindRelatedByFileQuery(req.File.FileName, buffer, req.Question, caller.Principals, filter, caller.UserKey, req.SessionId), ct);
         return r.IsSuccess ? Ok(r.Value) : BadRequest(new { error = r.Error });
     }
 }

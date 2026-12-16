@@ -28,10 +28,11 @@ export class ApiService {
   }
 
   /** Gửi một file để tìm tài liệu liên quan trong phạm vi quyền; file không được lưu vào kho. */
-  searchByFile(file: File, question = ''): Promise<RelatedDocuments> {
+  searchByFile(file: File, question = '', sessionId: number | null = null): Promise<RelatedDocuments> {
     const form = new FormData();
     form.append('file', file);
     if (question.trim()) form.append('question', question.trim());
+    if (sessionId !== null) form.append('sessionId', String(sessionId));
     return firstValueFrom(this.http.post<RelatedDocuments>('/api/search/by-file', form));
   }
 

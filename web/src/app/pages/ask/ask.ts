@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AnswerPart, ChatLine, answerParts, citedSources, newLine } from '../../core/chat-line';
-import { AskSource, ChatSessionItem, RelatedDocuments, SearchFilterValue, SearchHit } from '../../core/models';
+import { AskSource, ChatSessionItem, SearchFilterValue, SearchHit } from '../../core/models';
 
 const MIME_OPTIONS = [
   { value: '', label: 'Mọi loại file' },
@@ -96,9 +96,8 @@ const MAX_COMPOSER_ROWS = 6;
 
             @if (hits() !== null) {
               <div class="card hits">
-                <div class="row"><h2 class="grow">{{ related() ? 'Tài liệu liên quan tới file «' + related()!.fileName + '»' : 'Kết quả tìm kiếm' }} ({{ hits()!.length }})</h2>
+                <div class="row"><h2 class="grow">Kết quả tìm kiếm ({{ hits()!.length }})</h2>
                   <button type="button" class="link" (click)="hits.set(null)">Đóng</button></div>
-                @if (related(); as r) { <p class="muted">Tìm theo từ khoá: {{ r.keywords.join(', ') }}</p> }
                 @for (h of hits(); track h.chunkId) {
                   <div class="hit">
                     <button type="button" class="hit-title" (click)="open(h.documentId, h.pageNumber)">{{ h.documentTitle }}</button>
@@ -243,7 +242,6 @@ export class AskPage implements OnInit {
   protected readonly activeId = signal<number | null>(null);
   protected readonly lines = signal<ChatLine[]>([]);
   protected readonly hits = signal<SearchHit[] | null>(null);
-  protected readonly related = signal<RelatedDocuments | null>(null);
   protected readonly file = signal<File | null>(null);
 
   protected readonly question = signal('');
@@ -370,13 +368,19 @@ export class AskPage implements OnInit {
   private async searchByFile(f: File): Promise<void> {
     this.error.set('');
     this.hits.set(null);
-    this.related.set(null);
     try {
-      const r = await this.api.searchByFile(f, this.question());
-      this.related.set(r);
-      this.hits.set(r.items);
+      const text = this.question().trim();
+      const r = await this.api.searchByFile(f, text, this.activeId());
+      // Server đã lưu lượt này vào phiên chat; hiện đúng như khi mở lại phiên.
+      this.lines.update(list => [
+        ...list,
+        newLine('user', text ? `📎 ${f.name}\n${text}` : `📎 ${f.name}`, false),
+        { ...newLine('assistant', r.reply, false), sources: r.sources },
+      ]);
+      if (r.sessionId !== null) this.activeId.set(r.sessionId);
       this.file.set(null);
       this.question.set('');
+      await this.refreshSessions();
       this.scrollToBottom();
     } catch (e) {
       this.error.set(errorMessage(e));
@@ -389,7 +393,6 @@ export class AskPage implements OnInit {
     if (f) return this.searchByFile(f);
     this.error.set('');
     this.hits.set(null);
-    this.related.set(null);
     try {
       this.hits.set((await this.api.search(this.question().trim(), { ...this.filter(), ...this.dateFilter() })).items);
       this.scrollToBottom();
@@ -408,7 +411,6 @@ export class AskPage implements OnInit {
     const f = this.file();
     if (f) return this.searchByFile(f);
     const text = this.question().trim();
-    this.related.set(null);
     this.question.set('');
     this.error.set('');
     this.hits.set(null);
