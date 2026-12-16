@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
   AskEvent, AuditPage, ChatSessionDetail, ChatSessionItem, Connector, ConnectorRun, ConnectorSyncResult, CreatedConnector, DocumentDetail, DocumentPage, DocumentTree,
-  RelatedDocuments, SearchFilterValue, SearchResult, Tenant, UploadResult, UserPrincipals, ConnectorType,
+  DocumentVersion, RelatedDocuments, SearchFilterValue, SearchResult, Tenant, TrashList, UploadResult, UserPrincipals, ConnectorType,
 } from './models';
 
 /** Lấy thông báo lỗi tiếng Việt từ response `{ error }` của server. */
@@ -113,8 +113,29 @@ export class ApiService {
     return firstValueFrom(this.http.get<DocumentDetail>(`/api/documents/${id}`));
   }
 
-  deleteDocument(id: number): Promise<unknown> {
-    return firstValueFrom(this.http.delete(`/api/documents/${id}`));
+  /** Chỉ gửi đề nghị; tài liệu chỉ vào thùng rác khi người có quyền duyệt. */
+  requestTrash(id: number, reason: string): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/documents/${id}/trash-request`, { reason }));
+  }
+
+  approveTrash(id: number): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/documents/${id}/trash-approve`, {}));
+  }
+
+  rejectTrash(id: number): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/documents/${id}/trash-reject`, {}));
+  }
+
+  restoreDocument(id: number): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/documents/${id}/restore`, {}));
+  }
+
+  listTrash(): Promise<TrashList> {
+    return firstValueFrom(this.http.get<TrashList>('/api/documents/trash'));
+  }
+
+  listVersions(id: number): Promise<DocumentVersion[]> {
+    return firstValueFrom(this.http.get<DocumentVersion[]>(`/api/documents/${id}/versions`));
   }
 
   reprocessDocument(id: number): Promise<unknown> {

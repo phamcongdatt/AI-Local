@@ -36,6 +36,19 @@ public class Document : BaseEntity, ITenantScoped
     /// <summary>Phiên bản liền trước (nếu có).</summary>
     public long? PreviousVersionId { get; set; }
 
+    /// <summary>Yêu cầu đưa vào thùng rác đang chờ duyệt (tài liệu vẫn hiện bình thường cho tới khi được duyệt).</summary>
+    public string? TrashRequestedBy { get; set; }
+    public DateTime? TrashRequestedAt { get; set; }
+    public string? TrashReason { get; set; }
+
+    /// <summary>
+    /// Đã được duyệt vào thùng rác: tài liệu mang cờ IsDeleted nên biến khỏi mọi truy vấn thường; chunk được giữ để khôi phục tức thì.
+    /// Quá <see cref="PurgeAt"/> thì bị xoá vĩnh viễn.
+    /// </summary>
+    public string? TrashedBy { get; set; }
+    public DateTime? TrashedAt { get; set; }
+    public DateTime? PurgeAt { get; set; }
+
     public List<DocumentChunk> Chunks { get; set; } = [];
     public List<DocumentAcl> Acls { get; set; } = [];
 }

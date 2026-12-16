@@ -86,6 +86,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             e.Property(x => x.ContentHash).HasColumnType("char(64)");
             e.Property(x => x.FilePath).HasMaxLength(1000);
             e.Property(x => x.MimeType).HasMaxLength(100);
+            e.Property(x => x.TrashRequestedBy).HasMaxLength(256);
+            e.Property(x => x.TrashedBy).HasMaxLength(256);
+            e.Property(x => x.TrashReason).HasMaxLength(500);
             e.HasOne(x => x.Connector).WithMany().HasForeignKey(x => x.ConnectorId).OnDelete(DeleteBehavior.Restrict);
             // Chỉ phiên bản đang hiệu lực phải duy nhất theo ExternalId; các bản cũ cùng ExternalId được giữ lại.
             e.HasIndex(x => new { x.ConnectorId, x.ExternalId }).IsUnique()

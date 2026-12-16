@@ -180,4 +180,19 @@ public class UploadDocumentTests
     [Fact]
     public void Validator_AcceptsSupportedFile() =>
         Assert.True(new UploadDocumentCommandValidator().Validate(new UploadDocumentCommand("a.PDF", new MemoryStream([1]))).IsValid);
+
+    [Fact]
+    public async Task Upload_SameFileNameWithDifferentContent_BecomesNextVersion_NotOverwrite()
+    {
+        using var h = new IngestHarness();
+        var v1 = await h.UploadText("bản một", "quy-che.txt");
+
+        var v2 = await h.UploadText("bản hai khác", "Quy-Che.txt");
+        var other = await h.UploadText("tài liệu khác hẳn", "khac.txt");
+
+        Assert.Equal(2, v2.Value!.Version);
+        Assert.False((await h.ReloadDocument(v1.Value!.DocumentId)).IsCurrent);
+        Assert.Equal(1, other.Value!.Version);
+        Assert.Equal(3, await h.CountDocuments());
+    }
 }

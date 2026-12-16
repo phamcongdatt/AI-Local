@@ -3,7 +3,7 @@
 Cập nhật: 16/12/2026 (lần 9). Đối chiếu theo mã yêu cầu trong [SRS.md](SRS.md).
 
 **Quy ước trạng thái:** ✅ đã làm và có test · 🟡 làm một phần · ⬜ chưa làm.
-"Đã làm" nghĩa là có code và test đơn vị đạt (344/344); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
+"Đã làm" nghĩa là có code và test đơn vị đạt (357/357); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
 
 ## Tổng quan
 
@@ -29,7 +29,7 @@ Cập nhật: 16/12/2026 (lần 9). Đối chiếu theo mã yêu cầu trong [SR
 | FR-ING-003 | ✅ | `IFileStore` + `LocalFileStore` lưu theo hash |
 | FR-ING-004 | ✅ | `IngestJob`, `IngestWorker`, thử lại có giới hạn, phục hồi job kẹt |
 | FR-ING-005 | ✅ | Phiên bản tài liệu, bản cũ `IsCurrent = false` |
-| FR-ING-006 | ✅ | `DELETE /api/documents/{id}`: xoá mềm, xoá đoạn trích, đóng job đang chờ, ghi audit. **Lưu ý:** connector watch folder sẽ nạp lại file còn nằm trong thư mục ở lần quét sau; muốn gỡ hẳn thì xoá cả file nguồn |
+| FR-ING-006 | ✅ | Không xoá thẳng: `POST /api/documents/{id}/trash-request` (quản trị, kèm lý do) → người có quyền duyệt (quản trị hoặc principal `role:doc-approver`, không tự duyệt yêu cầu của mình) gọi `trash-approve`/`trash-reject`. Duyệt thì cả chuỗi phiên bản vào thùng rác (cờ `IsDeleted`, giữ chunk), tự xoá vĩnh viễn sau 30 ngày bởi `TrashPurgeWorker` (6 giờ/lần) nếu không `POST /api/documents/{id}/restore`. `GET /api/documents/trash` chỉ người duyệt thấy. Audit `document.trash-*`, `document.restore`. Cần áp dụng migration `AddDocumentTrash` |
 
 ### Xử lý nội dung (PRC), Tìm kiếm (SRC), Hỏi đáp (ASK)
 | Mã | Trạng thái | Ghi chú |

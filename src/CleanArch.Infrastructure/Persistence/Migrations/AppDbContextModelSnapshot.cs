@@ -312,6 +312,9 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.Property<long?>("PreviousVersionId")
                         .HasColumnType("bigint");
 
+                    b.Property<DateTime?>("PurgeAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<byte>("Status")
                         .HasColumnType("tinyint");
 
@@ -322,6 +325,24 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("TrashReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("TrashRequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TrashRequestedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime?>("TrashedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TrashedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
 
                     b.Property<int>("Version")
                         .HasColumnType("int");

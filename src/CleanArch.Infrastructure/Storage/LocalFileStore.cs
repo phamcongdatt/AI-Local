@@ -84,6 +84,16 @@ public partial class LocalFileStore : IFileStore
         return Task.FromResult(stream);
     }
 
+    public Task DeleteAsync(string path, CancellationToken ct = default)
+    {
+        if (!ValidPath().IsMatch(path))
+            throw new ArgumentException("Đường dẫn file không hợp lệ.", nameof(path));
+
+        var full = Path.Combine(_root, path.Replace('/', Path.DirectorySeparatorChar));
+        if (File.Exists(full)) File.Delete(full);
+        return Task.CompletedTask;
+    }
+
     [GeneratedRegex("^[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{64}$")]
     private static partial Regex ValidPath();
 }

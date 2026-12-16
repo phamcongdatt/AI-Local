@@ -34,7 +34,8 @@ public class ListDocumentsQueryHandler(IRepository<Document> documents) : IReque
 
         var total = await documents.CountAsync(filter, ct);
         var items = await documents.ListAsync(filter,
-            d => new DocumentListItemDto(d.Id, d.Title, d.MimeType, d.FileSize, d.Status, d.Version, d.ConnectorId, d.ExternalId, d.CreatedAt),
+            d => new DocumentListItemDto(d.Id, d.Title, d.MimeType, d.FileSize, d.Status, d.Version, d.ConnectorId, d.ExternalId, d.CreatedAt,
+                d.TrashRequestedBy, d.TrashRequestedAt, d.TrashReason),
             d => d.Id, (r.Page - 1) * r.PageSize, r.PageSize, ct, descending: true);
         return Result<DocumentPageDto>.Success(new DocumentPageDto(r.Page, r.PageSize, total, items));
     }

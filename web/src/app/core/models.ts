@@ -38,7 +38,16 @@ export type AskEvent =
 export interface DocumentListItem {
   id: number; title: string; mimeType: string; fileSize: number; status: DocumentStatus; version: number;
   connectorId: number; externalId: string | null; createdAt: string;
+  trashRequestedBy?: string | null; trashRequestedAt?: string | null; trashReason?: string | null;
 }
+export interface DocumentVersion { id: number; version: number; isCurrent: boolean; fileSize: number; createdAt: string; }
+/** Một dòng ở thùng rác: yêu cầu xoá đang chờ duyệt (trashedAt = null) hoặc tài liệu đã vào thùng rác. */
+export interface TrashItem {
+  id: number; title: string; version: number; versionCount: number;
+  requestedBy: string | null; requestedAt: string | null; reason: string | null;
+  trashedBy: string | null; trashedAt: string | null; purgeAt: string | null;
+}
+export interface TrashList { pending: TrashItem[]; trashed: TrashItem[]; }
 export interface DocumentPage { page: number; pageSize: number; total: number; items: DocumentListItem[]; }
 export interface DocumentDetail {
   id: number; title: string; mimeType: string; fileSize: number; status: DocumentStatus; version: number; isCurrent: boolean;

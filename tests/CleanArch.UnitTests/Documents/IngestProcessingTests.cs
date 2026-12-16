@@ -165,7 +165,7 @@ public class IngestProcessingTests
     {
         using var h = new IngestHarness();
         var first = await h.UploadText("một");
-        await h.UploadText("hai");
+        await h.UploadText("hai", "b.txt");
 
         var r = await h.Claim().Handle(new ClaimNextIngestJobCommand(), default);
 

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { DocTreePage } from '../doc-tree/doc-tree';
-import { DocumentDetail, DocumentListItem, DocumentStatus } from '../../core/models';
+import { DocumentDetail, DocumentListItem, DocumentStatus, DocumentVersion, TrashList } from '../../core/models';
 
 const STATUS_LABEL: Record<number, string> = { 0: 'Chờ xử lý', 1: 'Đang xử lý', 2: 'Hoàn tất', 3: 'Lỗi' };
 const STATUS_SEVERITY: Record<number, 'secondary' | 'info' | 'success' | 'danger'> = { 0: 'secondary', 1: 'info', 2: 'success', 3: 'danger' };
@@ -16,15 +16,66 @@ const STATUS_SEVERITY: Record<number, 'secondary' | 'info' | 'success' | 'danger
     <div class="page">
       <div class="page-head"><h1>Tài liệu</h1><p class="muted">Tài liệu theo phòng ban; bạn chỉ thấy phần mình có quyền xem.</p></div>
 
-      @if (isAdmin()) {
+      @if (canApprove()) {
         <div class="seg" role="tablist">
           <button type="button" role="tab" [class.on]="view() === 'tree'" [attr.aria-selected]="view() === 'tree'" (click)="setView('tree')"><i class="pi pi-sitemap"></i> Theo phòng ban</button>
-          <button type="button" role="tab" [class.on]="view() === 'table'" [attr.aria-selected]="view() === 'table'" (click)="setView('table')"><i class="pi pi-cog"></i> Quản lý</button>
+          @if (isAdmin()) {
+            <button type="button" role="tab" [class.on]="view() === 'table'" [attr.aria-selected]="view() === 'table'" (click)="setView('table')"><i class="pi pi-cog"></i> Quản lý</button>
+          }
+          <button type="button" role="tab" [class.on]="view() === 'trash'" [attr.aria-selected]="view() === 'trash'" (click)="setView('trash')"><i class="pi pi-trash"></i> Thùng rác</button>
         </div>
       }
 
       @if (view() === 'tree') {
         <app-doc-tree />
+      } @else if (view() === 'trash') {
+        @if (message()) { <p class="ok">{{ message() }}</p> }
+        @if (error()) { <p class="error">{{ error() }}</p> }
+        <div class="card">
+          <h2>Yêu cầu xoá chờ duyệt</h2>
+          <p class="muted">Tài liệu vẫn dùng bình thường cho tới khi được duyệt. Người gửi yêu cầu không tự duyệt được, chỉ rút lại được.</p>
+          <table>
+            <thead><tr><th>Tài liệu</th><th>Người yêu cầu</th><th>Lý do</th><th>Ngày</th><th></th></tr></thead>
+            <tbody>
+              @for (t of trash().pending; track t.id) {
+                <tr>
+                  <td>{{ t.title }} <span class="muted">v{{ t.version }}</span></td>
+                  <td>{{ t.requestedBy }}</td>
+                  <td>{{ t.reason }}</td>
+                  <td>{{ t.requestedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td class="actions">
+                    <button type="button" class="link" [disabled]="t.requestedBy === userKey()" (click)="decide(t.id, true, t.title)">Duyệt xoá</button>
+                    <button type="button" class="link" (click)="decide(t.id, false, t.title)">Từ chối</button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="5" class="muted">Không có yêu cầu nào đang chờ.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>Thùng rác</h2>
+          <p class="muted">Tài liệu ở đây không còn xuất hiện ở tìm kiếm và hỏi đáp, và bị xoá vĩnh viễn sau 30 ngày nếu không khôi phục.</p>
+          <table>
+            <thead><tr><th>Tài liệu</th><th>Người duyệt</th><th>Vào thùng rác</th><th>Xoá vĩnh viễn</th><th></th></tr></thead>
+            <tbody>
+              @for (t of trash().trashed; track t.id) {
+                <tr>
+                  <td>{{ t.title }} <span class="muted">v{{ t.version }}@if (t.versionCount > 1) { · {{ t.versionCount }} phiên bản }</span>
+                    @if (t.reason) { <div class="muted">Lý do: {{ t.reason }}</div> }</td>
+                  <td>{{ t.trashedBy }}</td>
+                  <td>{{ t.trashedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>{{ t.purgeAt | date: 'dd/MM/yyyy' }} <span class="muted">(còn {{ daysLeft(t.purgeAt) }} ngày)</span></td>
+                  <td class="actions"><button type="button" class="link" (click)="restore(t)">Khôi phục</button></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="5" class="muted">Thùng rác trống.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
       } @else {
       <div class="card">
         <h2>Tải lên</h2>
@@ -67,9 +118,25 @@ const STATUS_SEVERITY: Record<number, 'secondary' | 'info' | 'success' | 'danger
                   @if (d.status === statusFailed) {
                     <button type="button" class="link" (click)="reprocess(d)">Xử lý lại</button>
                   }
-                  <button type="button" class="link danger" (click)="remove(d)">Xoá</button>
+                  <button type="button" class="link" (click)="toggleVersions(d)">Phiên bản</button>
+                  @if (d.trashRequestedAt) {
+                    <span class="tag info" [title]="d.trashReason ?? ''">Chờ duyệt xoá · {{ d.trashRequestedBy }}</span>
+                  } @else {
+                    <button type="button" class="link danger" (click)="requestTrash(d)">Yêu cầu xoá</button>
+                  }
                 </td>
               </tr>
+              @if (versionsOf() === d.id) {
+                <tr class="detail">
+                  <td colspan="6">
+                    @for (v of versions(); track v.id) {
+                      <div>v{{ v.version }}@if (v.isCurrent) { <span class="tag success">hiện hành</span> }
+                        · {{ v.fileSize / 1024 | number: '1.0-0' }} KB · {{ v.createdAt | date: 'dd/MM/yyyy HH:mm' }}
+                        · <button type="button" class="link" (click)="openVersion(v.id)">Mở file</button></div>
+                    }
+                  </td>
+                </tr>
+              }
               @if (selected()?.id === d.id) {
                 <tr class="detail">
                   <td colspan="6">
@@ -101,11 +168,17 @@ const STATUS_SEVERITY: Record<number, 'secondary' | 'info' | 'success' | 'danger
 })
 export class DocumentsPage implements OnInit {
   private readonly api = inject(ApiService);
-  protected readonly isAdmin = inject(AuthService).isAdmin;
+  private readonly auth = inject(AuthService);
+  protected readonly isAdmin = this.auth.isAdmin;
+  protected readonly canApprove = this.auth.canApproveTrash;
+  protected readonly userKey = this.auth.userKey;
   private static readonly PageSize = 20;
 
   /** Mặc định ai cũng xem cây; quản trị viên có thêm chế độ quản lý (bảng + tải lên). */
-  protected readonly view = signal<'tree' | 'table'>('tree');
+  protected readonly view = signal<'tree' | 'table' | 'trash'>('tree');
+  protected readonly trash = signal<TrashList>({ pending: [], trashed: [] });
+  protected readonly versions = signal<DocumentVersion[]>([]);
+  protected readonly versionsOf = signal<number | null>(null);
 
   protected readonly statuses = [0, 1, 2, 3];
   protected readonly statusFailed = DocumentStatus.Failed;
@@ -127,9 +200,24 @@ export class DocumentsPage implements OnInit {
     // Cây tự tải dữ liệu; bảng quản lý chỉ tải khi quản trị viên chuyển sang.
   }
 
-  protected setView(v: 'tree' | 'table'): void {
+  protected setView(v: 'tree' | 'table' | 'trash'): void {
     this.view.set(v);
+    this.message.set('');
+    this.error.set('');
     if (v === 'table') void this.reload(true);
+    if (v === 'trash') void this.loadTrash();
+  }
+
+  protected daysLeft(purgeAt: string | null): number {
+    return purgeAt ? Math.max(0, Math.ceil((new Date(purgeAt).getTime() - Date.now()) / 86_400_000)) : 0;
+  }
+
+  private async loadTrash(): Promise<void> {
+    try {
+      this.trash.set(await this.api.listTrash());
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
   }
 
   protected label(s: number): string { return STATUS_LABEL[s] ?? String(s); }
@@ -165,7 +253,9 @@ export class DocumentsPage implements OnInit {
       const r = await this.api.uploadDocument(file, principals);
       this.message.set(r.alreadyExisted
         ? 'Tài liệu này đã có trong kho (cùng nội dung), không tạo bản mới.'
-        : `Đã nhận tài liệu (phiên bản ${r.version}), đang xử lý nền.`);
+        : r.version > 1
+          ? `Đã nhận tài liệu thành phiên bản ${r.version} của tài liệu cùng tên (bản cũ vẫn được giữ lại), đang xử lý nền.`
+          : `Đã nhận tài liệu (phiên bản ${r.version}), đang xử lý nền.`);
       input.value = '';
       this.picked.set(null);
       await this.reload(true);
@@ -198,15 +288,59 @@ export class DocumentsPage implements OnInit {
     }
   }
 
-  protected async remove(d: DocumentListItem): Promise<void> {
-    if (!confirm(`Xoá tài liệu "${d.title}"? Tài liệu sẽ biến khỏi tìm kiếm và hỏi đáp.`)) return;
+  protected async requestTrash(d: DocumentListItem): Promise<void> {
+    const reason = prompt(`Lý do muốn đưa "${d.title}" vào thùng rác? Tài liệu chỉ vào thùng rác khi người có quyền duyệt.`);
+    if (!reason?.trim()) return;
     this.message.set('');
     this.error.set('');
     try {
-      await this.api.deleteDocument(d.id);
-      this.message.set(`Đã xoá "${d.title}".`);
+      await this.api.requestTrash(d.id, reason.trim());
+      this.message.set(`Đã gửi yêu cầu xoá "${d.title}"; chờ người có quyền duyệt.`);
       this.selected.set(null);
       await this.reload(false);
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  protected async decide(id: number, approve: boolean, title: string): Promise<void> {
+    if (approve && !confirm(`Duyệt đưa "${title}" (cả các phiên bản) vào thùng rác? Sau 30 ngày sẽ bị xoá vĩnh viễn nếu không khôi phục.`)) return;
+    this.message.set('');
+    this.error.set('');
+    try {
+      await (approve ? this.api.approveTrash(id) : this.api.rejectTrash(id));
+      this.message.set(approve ? `Đã đưa "${title}" vào thùng rác.` : `Đã bỏ yêu cầu xoá "${title}".`);
+      await this.loadTrash();
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  protected async restore(t: { id: number; title: string }): Promise<void> {
+    this.message.set('');
+    this.error.set('');
+    try {
+      await this.api.restoreDocument(t.id);
+      this.message.set(`Đã khôi phục "${t.title}".`);
+      await this.loadTrash();
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  protected async toggleVersions(d: DocumentListItem): Promise<void> {
+    if (this.versionsOf() === d.id) { this.versionsOf.set(null); return; }
+    try {
+      this.versions.set(await this.api.listVersions(d.id));
+      this.versionsOf.set(d.id);
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  protected async openVersion(id: number): Promise<void> {
+    try {
+      await this.api.openDocument(id);
     } catch (e) {
       this.error.set(errorMessage(e));
     }

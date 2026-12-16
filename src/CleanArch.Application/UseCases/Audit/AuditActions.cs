@@ -13,6 +13,9 @@ public static class AuditActions
     public const string ConnectorDelete = "connector.delete";
     public const string ConnectorToggle = "connector.toggle";
     public const string ConnectorRotateKey = "connector.rotate-key";
-    public const string DocumentDelete = "document.delete";
+    public const string DocumentTrashRequest = "document.trash-request";
+    public const string DocumentTrashApprove = "document.trash-approve";
+    public const string DocumentTrashReject = "document.trash-reject";
+    public const string DocumentRestore = "document.restore";
     public const string DocumentReprocess = "document.reprocess";
 }

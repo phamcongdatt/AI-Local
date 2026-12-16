@@ -18,7 +18,7 @@ public class ReprocessDocumentCommandHandler(
     public async Task<Result<bool>> Handle(ReprocessDocumentCommand request, CancellationToken ct)
     {
         var document = await documents.GetByIdAsync(request.DocumentId, ct);
-        if (document is null) return Result<bool>.Failure(DeleteDocumentCommandHandler.NotFound);
+        if (document is null) return Result<bool>.Failure(Trash.TrashErrors.NotFound);
         if (!document.IsCurrent) return Result<bool>.Failure("Chỉ xử lý lại phiên bản đang hiệu lực của tài liệu.");
         if (document.Status != DocumentStatus.Failed) return Result<bool>.Failure("Chỉ xử lý lại được tài liệu đang ở trạng thái Lỗi.");
 
