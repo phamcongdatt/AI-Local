@@ -20,7 +20,7 @@ public class PrincipalEdgesController(ISender sender) : ControllerBase
     [HttpPut]
     public async Task<IActionResult> Replace([FromBody] ReplacePrincipalEdgesRequest req, CancellationToken ct)
     {
-        var r = await sender.Send(new ReplacePrincipalEdgesCommand(req.Edges.Select(e => new PrincipalEdgeDto(e.Child, e.Parent)).ToList()), ct);
+        var r = await sender.Send(new ReplacePrincipalEdgesCommand(req.ToEdgeDtos(), req.ToNodeDtos()), ct);
         return r.IsSuccess ? Ok(r.Value) : BadRequest(new { error = r.Error });
     }
 }

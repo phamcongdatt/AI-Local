@@ -3,8 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
-  AskEvent, AuditPage, ChatSessionDetail, ChatSessionItem, Connector, ConnectorRun, ConnectorSyncResult, CreatedConnector, DocumentDetail, DocumentPage,
-  PrincipalEdge, SearchFilterValue, SearchResult, Tenant, UploadResult, UserPrincipals, ConnectorType,
+  AskEvent, AuditPage, ChatSessionDetail, ChatSessionItem, Connector, ConnectorRun, ConnectorSyncResult, CreatedConnector, DocumentDetail, DocumentPage, DocumentTree,
+  SearchFilterValue, SearchResult, Tenant, UploadResult, UserPrincipals, ConnectorType,
 } from './models';
 
 /** Lấy thông báo lỗi tiếng Việt từ response `{ error }` của server. */
@@ -166,12 +166,8 @@ export class ApiService {
     return firstValueFrom(this.http.put(`/api/acl/user-principals/${encodeURIComponent(userKey)}`, { principals }));
   }
 
-  listPrincipalEdges(): Promise<PrincipalEdge[]> {
-    return firstValueFrom(this.http.get<PrincipalEdge[]>('/api/acl/principal-edges'));
-  }
-
-  replacePrincipalEdges(edges: PrincipalEdge[]): Promise<PrincipalEdge[]> {
-    return firstValueFrom(this.http.put<PrincipalEdge[]>('/api/acl/principal-edges', { edges }));
+  getDocumentTree(): Promise<DocumentTree> {
+    return firstValueFrom(this.http.get<DocumentTree>('/api/documents/tree'));
   }
 
   listTenants(): Promise<Tenant[]> {
@@ -184,6 +180,14 @@ export class ApiService {
 
   setTenantActive(id: number, isActive: boolean): Promise<unknown> {
     return firstValueFrom(this.http.put(`/api/tenants/${id}/active`, { isActive }));
+  }
+
+  getEmbedOrigins(tenantId: number): Promise<string[]> {
+    return firstValueFrom(this.http.get<string[]>(`/api/tenants/${tenantId}/embed-origins`));
+  }
+
+  setEmbedOrigins(tenantId: number, origins: string[]): Promise<string[]> {
+    return firstValueFrom(this.http.put<string[]>(`/api/tenants/${tenantId}/embed-origins`, { origins }));
   }
 
   listAudit(p: { userKey?: string; action?: string; page: number; pageSize: number }): Promise<AuditPage> {

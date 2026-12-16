@@ -16,6 +16,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     private long CurrentTenantId => tenant?.TenantId ?? 0;
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<TenantEmbedOrigin> TenantEmbedOrigins => Set<TenantEmbedOrigin>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<Connector> Connectors => Set<Connector>();
     public DbSet<Document> Documents => Set<Document>();
@@ -24,6 +25,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<DocumentAcl> DocumentAcls => Set<DocumentAcl>();
     public DbSet<UserPrincipal> UserPrincipals => Set<UserPrincipal>();
     public DbSet<PrincipalEdge> PrincipalEdges => Set<PrincipalEdge>();
+    public DbSet<PrincipalNode> PrincipalNodes => Set<PrincipalNode>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ConnectorRun> ConnectorRuns => Set<ConnectorRun>();
     public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
@@ -44,6 +46,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
                 Name = "Mặc định",
                 CreatedAt = new DateTime(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc)
             });
+        });
+
+        b.Entity<TenantEmbedOrigin>(e =>
+        {
+            e.Property(x => x.Origin).HasMaxLength(300);
+            e.HasIndex(x => new { x.TenantId, x.Origin }).IsUnique();
+            e.HasQueryFilter(x => !x.IsDeleted);
         });
 
         b.Entity<Product>(e =>
@@ -118,6 +127,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             e.Property(x => x.ChildPrincipal).HasMaxLength(256);
             e.Property(x => x.ParentPrincipal).HasMaxLength(256);
             e.HasIndex(x => new { x.TenantId, x.ChildPrincipal, x.ParentPrincipal }).IsUnique();
+            e.HasQueryFilter(x => !x.IsDeleted && (IsSystemScope || x.TenantId == CurrentTenantId));
+        });
+
+        b.Entity<PrincipalNode>(e =>
+        {
+            e.Property(x => x.Principal).HasMaxLength(256);
+            e.Property(x => x.DisplayName).HasMaxLength(200);
+            e.HasIndex(x => new { x.TenantId, x.Principal }).IsUnique();
             e.HasQueryFilter(x => !x.IsDeleted && (IsSystemScope || x.TenantId == CurrentTenantId));
         });
 

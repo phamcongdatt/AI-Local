@@ -30,6 +30,16 @@ public class DocumentsController(ISender sender, IPrincipalResolver principals, 
         return Ok(r.Value);
     }
 
+    /// <summary>Cây tài liệu theo phòng ban, đã lọc theo quyền của người gọi (admin thấy tất cả).</summary>
+    [HttpGet("tree")]
+    [Authorize(AuthenticationSchemes = AuthSchemes.Any)]
+    public async Task<IActionResult> Tree(CancellationToken ct)
+    {
+        var caller = await principals.ResolveAsync(ct);
+        var r = await sender.Send(new GetDocumentTreeQuery(caller.Principals, caller.IsAdmin), ct);
+        return Ok(r.Value);
+    }
+
     [HttpGet("{id:long}")]
     [Authorize(Policy = AuthPolicies.Admin)]
     public async Task<IActionResult> Get(long id, CancellationToken ct)

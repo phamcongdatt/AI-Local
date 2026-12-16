@@ -1,5 +1,8 @@
+using CleanArch.Application.UseCases.Acl;
+using CleanArch.Application.UseCases.Acl.DTOs;
 using CleanArch.Application.UseCases.Connectors.Queries;
 using CleanArch.Application.UseCases.Documents.Commands;
+using CleanArch.WebAPI.Models.Requests.Acl;
 using CleanArch.WebAPI.Models.Requests.Documents;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -25,5 +28,19 @@ public class ConnectorsController(ISender sender) : ControllerBase
         var r = await sender.Send(new UploadDocumentCommand(
             req.File.FileName, stream, req.Title, ConnectorId: auth.Value, ExternalId: req.ExternalId, Acl: req.Acl), ct);
         return r.IsSuccess ? Accepted(r.Value) : BadRequest(new { error = r.Error });
+    }
+
+    /// <summary>
+    /// Hệ thống khách đẩy cây phân quyền (con → cha) của họ sang, thay toàn bộ cây của tenant mà connector thuộc về.
+    /// Cùng API key với cổng nạp tài liệu; tenant do connector quyết định.
+    /// </summary>
+    [HttpPut("~/api/connectors/{connectorId:long}/principal-edges")]
+    public async Task<IActionResult> ReplacePrincipalEdges(long connectorId, [FromBody] ReplacePrincipalEdgesRequest req, CancellationToken ct)
+    {
+        var auth = await sender.Send(new AuthenticateConnectorApiKeyQuery(connectorId, Request.Headers[ApiKeyHeader].ToString()), ct);
+        if (!auth.IsSuccess) return Unauthorized(new { error = auth.Error });
+
+        var r = await sender.Send(new ReplacePrincipalEdgesCommand(req.ToEdgeDtos(), req.ToNodeDtos()), ct);
+        return r.IsSuccess ? Ok(r.Value) : BadRequest(new { error = r.Error });
     }
 }

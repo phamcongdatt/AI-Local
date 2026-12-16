@@ -10,14 +10,16 @@ namespace CleanArch.WebAPI.Security;
 public class JwtTokenIssuer(IOptions<AuthOptions> options, TimeProvider clock)
 {
     public (string Token, DateTime ExpiresAt) Issue(string userKey, IEnumerable<string> principals, bool isAdmin,
-        long tenantId = Domain.Entities.Tenant.DefaultId, bool isSuperAdmin = false)
+        long tenantId = Domain.Entities.Tenant.DefaultId, bool isSuperAdmin = false,
+        TimeSpan? lifetime = null, string? scope = null)
     {
         var jwt = options.Value.Jwt;
-        var expires = clock.GetUtcNow().UtcDateTime.AddMinutes(jwt.ExpiryMinutes);
+        var expires = clock.GetUtcNow().UtcDateTime.Add(lifetime ?? TimeSpan.FromMinutes(jwt.ExpiryMinutes));
 
         var claims = new List<Claim> { new("sub", userKey) };
         claims.AddRange(principals.Select(p => new Claim(KvClaims.Principal, p)));
         claims.Add(new Claim(KvClaims.Tenant, tenantId.ToString()));
+        if (scope is not null) claims.Add(new Claim(KvClaims.Scope, scope));
         if (isAdmin) claims.Add(new Claim("role", KvClaims.AdminRole));
         if (isSuperAdmin) claims.Add(new Claim("role", KvClaims.SuperAdminRole));
 

@@ -91,12 +91,14 @@ if (!app.Environment.IsDevelopment())
 }
 
 // Phục vụ giao diện Angular đã build vào wwwroot (xem web/angular.json). Không có wwwroot thì chỉ chạy API.
+app.UseMiddleware<EmbedFrameMiddleware>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseCors("Frontend");
 
 app.UseAuthentication();
+app.UseMiddleware<EmbedScopeMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();

@@ -2,20 +2,8 @@ import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } fr
 import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { AnswerPart, ChatLine, answerParts, citedSources, newLine } from '../../core/chat-line';
 import { AskSource, ChatSessionItem, SearchFilterValue, SearchHit } from '../../core/models';
-
-interface AnswerPart { text: string; cite: AskSource | null; }
-
-/** Một tin nhắn trên màn hình; tin của trợ lý có thể đang được sinh (streaming). */
-interface ChatLine {
-  role: 'user' | 'assistant';
-  content: string;
-  sources: AskSource[];
-  cited: number[] | null;
-  rewritten: string | null;
-  isChat: boolean;
-  streaming: boolean;
-}
 
 const MIME_OPTIONS = [
   { value: '', label: 'Mọi loại file' },
@@ -24,7 +12,6 @@ const MIME_OPTIONS = [
   { value: 'text/plain', label: 'Văn bản (txt)' },
 ];
 
-const CITATION = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
 const MAX_COMPOSER_ROWS = 6;
 
 @Component({
@@ -339,30 +326,12 @@ export class AskPage implements OnInit {
     }
   }
 
-  /** Chỉ số `[n]` mà câu trả lời nhắc tới: ưu tiên danh sách server báo, nếu không thì đọc từ nội dung. */
-  private citedIndexes(m: ChatLine): number[] {
-    return m.cited ?? Array.from(m.content.matchAll(CITATION)).flatMap(x => x[1].split(',').map(n => Number(n.trim())));
-  }
-
-  /** Chỉ hiện nguồn câu trả lời thực sự trích dẫn; lời chào, câu "không tìm thấy" thì không kèm nguồn. */
   protected citedSources(m: ChatLine): AskSource[] {
-    if (m.isChat) return [];
-    const cited = this.citedIndexes(m);
-    return m.sources.filter(s => cited.includes(s.index));
+    return citedSources(m);
   }
 
-  /** Tách câu trả lời thành đoạn text + chỉ số [n] để biến chỉ số thành liên kết mở tài liệu. */
   protected parts(m: ChatLine): AnswerPart[] {
-    const result: AnswerPart[] = [];
-    let last = 0;
-    for (const x of m.content.matchAll(/\[(\d+)\]/g)) {
-      const source = m.sources.find(s => s.index === Number(x[1])) ?? null;
-      if (!source) continue;
-      result.push({ text: m.content.slice(last, x.index), cite: source });
-      last = x.index + x[0].length;
-    }
-    result.push({ text: m.content.slice(last), cite: null });
-    return result;
+    return answerParts(m);
   }
 
   protected showPermissionHint(m: ChatLine): boolean {
@@ -406,8 +375,8 @@ export class AskPage implements OnInit {
     this.hits.set(null);
     this.lines.update(list => [
       ...list,
-      { role: 'user', content: text, sources: [], cited: null, rewritten: null, isChat: false, streaming: false },
-      { role: 'assistant', content: '', sources: [], cited: null, rewritten: null, isChat: false, streaming: true },
+      newLine('user', text, false),
+      newLine('assistant', '', true),
     ]);
     this.asking.set(true);
     this.scrollToBottom();

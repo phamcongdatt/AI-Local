@@ -507,6 +507,44 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.ToTable("PrincipalEdges");
                 });
 
+            modelBuilder.Entity("CleanArch.Domain.Entities.PrincipalNode", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Principal")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<long>("TenantId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Principal")
+                        .IsUnique();
+
+                    b.ToTable("PrincipalNodes");
+                });
+
             modelBuilder.Entity("CleanArch.Domain.Entities.Product", b =>
                 {
                     b.Property<long>("Id")
@@ -585,6 +623,39 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                             IsDeleted = false,
                             Name = "Mặc định"
                         });
+                });
+
+            modelBuilder.Entity("CleanArch.Domain.Entities.TenantEmbedOrigin", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<long>("TenantId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Origin")
+                        .IsUnique();
+
+                    b.ToTable("TenantEmbedOrigins");
                 });
 
             modelBuilder.Entity("CleanArch.Domain.Entities.UserPrincipal", b =>
