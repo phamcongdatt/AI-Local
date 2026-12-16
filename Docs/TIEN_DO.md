@@ -3,7 +3,7 @@
 Cập nhật: 16/12/2026 (lần 9). Đối chiếu theo mã yêu cầu trong [SRS.md](SRS.md).
 
 **Quy ước trạng thái:** ✅ đã làm và có test · 🟡 làm một phần · ⬜ chưa làm.
-"Đã làm" nghĩa là có code và test đơn vị đạt (337/337); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
+"Đã làm" nghĩa là có code và test đơn vị đạt (344/344); **chưa nghiệm thu** theo mục 8 SRS (AC-01…AC-08) vì chưa chạy với tài liệu mẫu, model Ollama và SQL Server thật.
 
 ## Tổng quan
 

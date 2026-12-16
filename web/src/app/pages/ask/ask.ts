@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AnswerPart, ChatLine, answerParts, citedSources, newLine } from '../../core/chat-line';
-import { AskSource, ChatSessionItem, SearchFilterValue, SearchHit } from '../../core/models';
+import { AskSource, ChatSessionItem, RelatedDocuments, SearchFilterValue, SearchHit } from '../../core/models';
 
 const MIME_OPTIONS = [
   { value: '', label: 'Mọi loại file' },
@@ -96,8 +96,9 @@ const MAX_COMPOSER_ROWS = 6;
 
             @if (hits() !== null) {
               <div class="card hits">
-                <div class="row"><h2 class="grow">Kết quả tìm kiếm ({{ hits()!.length }})</h2>
+                <div class="row"><h2 class="grow">{{ related() ? 'Tài liệu liên quan tới file «' + related()!.fileName + '»' : 'Kết quả tìm kiếm' }} ({{ hits()!.length }})</h2>
                   <button type="button" class="link" (click)="hits.set(null)">Đóng</button></div>
+                @if (related(); as r) { <p class="muted">Tìm theo từ khoá: {{ r.keywords.join(', ') }}</p> }
                 @for (h of hits(); track h.chunkId) {
                   <div class="hit">
                     <button type="button" class="hit-title" (click)="open(h.documentId, h.pageNumber)">{{ h.documentTitle }}</button>
@@ -129,7 +130,13 @@ const MAX_COMPOSER_ROWS = 6;
           <div class="composer">
             <textarea id="q" [rows]="rows()" [ngModel]="question()" (ngModelChange)="question.set($event)"
                       (keydown)="onKey($event)" placeholder="Nhập câu hỏi… (Enter để gửi, Shift+Enter xuống dòng)"></textarea>
+            @if (file(); as f) {
+              <div class="chip"><i class="pi pi-paperclip"></i> {{ f.name }}
+                <button type="button" class="link" (click)="file.set(null)" aria-label="Bỏ file">✕</button></div>
+            }
             <div class="tools">
+              <button type="button" class="link" (click)="picker.click()" title="Đính kèm file để tìm tài liệu liên quan (PDF, Word, txt; tối đa 10 MB)"><i class="pi pi-paperclip"></i> Đính kèm file</button>
+              <input #picker type="file" hidden accept=".pdf,.docx,.txt" (change)="pickFile($event)" />
               <button type="button" class="link" (click)="showFilters.set(!showFilters())"><i class="pi pi-sliders-h"></i> Bộ lọc</button>
               <span class="grow"></span>
               @if (asking()) {
@@ -207,6 +214,7 @@ const MAX_COMPOSER_ROWS = 6;
     .composer:focus-within { border-color: var(--kv-primary); box-shadow: 0 0 0 3px var(--kv-primary-soft); }
     .composer textarea { width: 100%; border: 0; padding: .2rem .1rem; resize: none; font: inherit; font-size: 1.02rem; box-shadow: none !important; }
     .composer textarea:focus { outline: none; }
+    .chip { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; background: var(--kv-primary-soft, #eef); border-radius: 999px; padding: .15rem .6rem; margin-top: .3rem; }
     .tools { display: flex; align-items: center; gap: .5rem; margin-top: .3rem; }
     .tools .grow { flex: 1; }
 
@@ -235,6 +243,8 @@ export class AskPage implements OnInit {
   protected readonly activeId = signal<number | null>(null);
   protected readonly lines = signal<ChatLine[]>([]);
   protected readonly hits = signal<SearchHit[] | null>(null);
+  protected readonly related = signal<RelatedDocuments | null>(null);
+  protected readonly file = signal<File | null>(null);
 
   protected readonly question = signal('');
   protected readonly mime = signal('');
@@ -245,7 +255,7 @@ export class AskPage implements OnInit {
   protected readonly asking = signal(false);
   protected readonly error = signal('');
 
-  protected readonly canSubmit = computed(() => this.question().trim().length > 0);
+  protected readonly canSubmit = computed(() => this.question().trim().length > 0 || this.file() !== null);
   protected readonly rows = computed(() => Math.min(MAX_COMPOSER_ROWS, Math.max(1, this.question().split('\n').length)));
   protected readonly activeTitle = computed(() =>
     this.sessions().find(s => s.id === this.activeId())?.title ?? 'Cuộc trò chuyện mới');
@@ -350,10 +360,36 @@ export class AskPage implements OnInit {
     };
   }
 
-  protected async search(): Promise<void> {
-    if (!this.canSubmit()) return;
+  protected pickFile(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    this.file.set(input.files?.[0] ?? null);
+    input.value = '';
+  }
+
+  /** Có file đính kèm thì "Gửi" và "Tìm kiếm" đều là tìm tài liệu liên quan tới file (kèm câu hỏi nếu có). */
+  private async searchByFile(f: File): Promise<void> {
     this.error.set('');
     this.hits.set(null);
+    this.related.set(null);
+    try {
+      const r = await this.api.searchByFile(f, this.question());
+      this.related.set(r);
+      this.hits.set(r.items);
+      this.file.set(null);
+      this.question.set('');
+      this.scrollToBottom();
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  protected async search(): Promise<void> {
+    if (!this.canSubmit()) return;
+    const f = this.file();
+    if (f) return this.searchByFile(f);
+    this.error.set('');
+    this.hits.set(null);
+    this.related.set(null);
     try {
       this.hits.set((await this.api.search(this.question().trim(), { ...this.filter(), ...this.dateFilter() })).items);
       this.scrollToBottom();
@@ -369,7 +405,10 @@ export class AskPage implements OnInit {
 
   protected async ask(): Promise<void> {
     if (!this.canSubmit() || this.asking()) return;
+    const f = this.file();
+    if (f) return this.searchByFile(f);
     const text = this.question().trim();
+    this.related.set(null);
     this.question.set('');
     this.error.set('');
     this.hits.set(null);

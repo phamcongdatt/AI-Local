@@ -16,6 +16,7 @@ export interface SearchHit {
   pageNumber: number | null; ordinal: number; snippet: string; score: number;
 }
 export interface SearchResult { page: number; pageSize: number; total: number; items: SearchHit[]; }
+export interface RelatedDocuments { fileName: string; keywords: string[]; items: SearchHit[]; }
 export interface SearchFilterValue { connectorId?: number | null; mimeType?: string | null; from?: string | null; to?: string | null; }
 
 export interface AskSource {
