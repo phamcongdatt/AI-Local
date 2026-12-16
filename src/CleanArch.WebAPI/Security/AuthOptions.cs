@@ -9,6 +9,13 @@ public class AuthOptions
 
     [ValidateObjectMembers] public JwtOptions Jwt { get; set; } = new();
     public SignedIdentityOptions SignedIdentity { get; set; } = new();
+    [ValidateObjectMembers] public EmbedOptions Embed { get; set; } = new();
+}
+
+public class EmbedOptions
+{
+    /// <summary>Thời gian sống của token widget nhúng; ngắn vì token nằm ở trình duyệt của người dùng.</summary>
+    [Range(1, 60)] public int TokenMinutes { get; set; } = 10;
 }
 
 public class JwtOptions

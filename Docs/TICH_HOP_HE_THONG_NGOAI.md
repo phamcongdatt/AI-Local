@@ -108,7 +108,54 @@ Cây có vòng hoặc principal tự làm cha chính nó bị từ chối. Nên 
 
 `POST /api/search`, `POST /api/ask`, `POST /api/ask/stream` với bộ header ký ở mục 2. Kết quả luôn giới hạn theo tenant và principal của người gọi.
 
-## 5. Chưa có (giai đoạn sau)
+## 5. Nhúng widget hỏi đáp vào trang của hệ thống khách
+
+Khung chat gọn chạy trong `iframe`, nên CSS và JavaScript của hai bên không đụng nhau (không vỡ layout). Secret ký HMAC chỉ nằm ở **máy chủ** của hệ thống khách.
+
+**Luồng:** trình duyệt người dùng → máy chủ khách (đã biết người dùng là ai) ký HMAC và gọi `POST /api/embed/token` → nhận token ngắn hạn (mặc định 10 phút, cấu hình `Auth__Embed__TokenMinutes`) → trả cho trang → widget dùng token để hỏi đáp.
+
+**Bước 1 — đăng ký origin được nhúng** (superadmin): màn "Hệ thống khách" → "Nhúng widget", mỗi dòng một origin (`https://erp.congty.vn`; không đường dẫn, không `*`). Origin chưa đăng ký bị trình duyệt chặn nhúng (`Content-Security-Policy: frame-ancestors`). Mọi trang khác của Knowledge Vault luôn chặn nhúng.
+
+**Bước 2 — máy chủ khách cấp token** (ví dụ Node.js; secret lấy từ biến môi trường, không đưa ra trình duyệt):
+
+```js
+import crypto from 'node:crypto';
+
+app.get('/kv/token', requireLogin, async (req, res) => {
+  const ts = Math.floor(Date.now() / 1000).toString();
+  const user = req.user.username;                       // người dùng đang đăng nhập bên hệ thống khách
+  const principals = req.user.groups.join(',');         // ví dụ "dept:ke-toan,role:nhan-vien"
+  const sig = crypto.createHmac('sha256', process.env.KV_SECRET)
+    .update(`${ts}\n${user}\n${principals}`).digest('hex');
+
+  const r = await fetch('https://KV_HOST/api/embed/token', {
+    method: 'POST',
+    headers: { 'X-Api-Key': process.env.KV_KEY_ID, 'X-Timestamp': ts,
+               'X-Identity-User': user, 'X-Identity-Principals': principals, 'X-Signature': sig },
+  });
+  res.status(r.status).json(await r.json());            // { token, expiresAt }
+});
+```
+
+**Bước 3 — nhúng vào trang** (một dòng):
+
+```html
+<script src="https://KV_HOST/embed.js" data-tenant="ma-tenant" data-token-url="/kv/token"></script>
+```
+
+| Thuộc tính | Ý nghĩa |
+|---|---|
+| `data-tenant` | Mã tenant (bắt buộc), dùng để tra danh sách origin được nhúng |
+| `data-token-url` | API trên máy chủ khách ở bước 2 (bắt buộc) |
+| `data-mode` | `popup` (nút nổi góc phải dưới, mặc định) hoặc `inline` |
+| `data-target` | Chỉ với `inline`: bộ chọn CSS của phần tử chứa khung chat; kích thước do phần tử đó quyết định |
+| `data-primary`, `data-theme` | Màu chủ đạo (`#0a7d5a`) và `light`/`dark` |
+
+Muốn tự nhúng không dùng script: `<iframe src="https://KV_HOST/embed?t=ma-tenant">`, rồi khi nhận `postMessage {type:'kv:ready'}` hoặc `{type:'kv:need-token'}` từ khung thì gửi lại `{type:'kv:token', token, expiresAt}` tới đúng origin của Knowledge Vault.
+
+**Giới hạn của token widget:** chỉ gọi `/api/ask`, `/api/search`, `/api/chats` và mở tệp tài liệu (`/api/documents/{id}/file`); mọi API khác (quản trị, nạp tài liệu, tenant…) trả 403, kể cả khi người dùng là quản trị viên bên hệ thống khách. Token không có quyền quản trị. Quyền xem tài liệu vẫn theo principal đã ký, cộng cây phòng ban.
+
+## 6. Chưa có (giai đoạn sau)
 
 - Nhận JWT của IdP ngoài (Keycloak, Azure AD…) và ánh xạ claim → principal theo tenant; hiện chỉ có chữ ký HMAC và JWT nội bộ.
 - Cấu hình `keyId`/secret theo tenant lưu trong DB và giao diện xoay secret; hiện khai báo bằng biến môi trường.

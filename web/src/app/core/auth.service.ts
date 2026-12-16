@@ -16,8 +16,20 @@ export class AuthService {
   readonly userKey = computed(() => this._session()?.userKey ?? '');
   readonly principals = computed(() => this._session()?.principals ?? []);
 
+  /** Token của widget nhúng: chỉ giữ trong bộ nhớ, không lưu sessionStorage và không làm giao diện coi là đã đăng nhập (không hiện menu quản trị). */
+  private embed: { token: string; expiresAt: number } | null = null;
+
   get token(): string | null {
-    return this._session()?.token ?? null;
+    return this._session()?.token ?? this.embed?.token ?? null;
+  }
+
+  setEmbedToken(token: string, expiresAt: string): void {
+    this.embed = { token, expiresAt: new Date(expiresAt).getTime() };
+  }
+
+  /** Token widget còn dùng được ít nhất `marginMs` nữa. */
+  hasFreshEmbedToken(marginMs = 30_000): boolean {
+    return this.embed !== null && this.embed.expiresAt - Date.now() > marginMs;
   }
 
   async devLogin(userKey: string, principals: string[], isAdmin: boolean, tenantId = 1, isSuperAdmin = false): Promise<void> {

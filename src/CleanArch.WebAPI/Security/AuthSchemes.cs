@@ -26,4 +26,8 @@ public static class KvClaims
 
     /// <summary>Id tenant của người gọi; chỉ do JWT/danh tính ký đã xác thực mang theo.</summary>
     public const string Tenant = "tenant";
+
+    /// <summary>Phạm vi của token: token widget nhúng mang <see cref="EmbedScope"/> và chỉ được gọi vài API hỏi đáp.</summary>
+    public const string Scope = "scope";
+    public const string EmbedScope = "embed";
 }

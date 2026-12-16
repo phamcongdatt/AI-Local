@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\CleanArch.Domain\CleanArch.Domain.csproj" />
     <ProjectReference Include="..\..\src\CleanArch.Application\CleanArch.Application.csproj" />
     <ProjectReference Include="..\..\src\CleanArch.Infrastructure\CleanArch.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\CleanArch.WebAPI\CleanArch.WebAPI.csproj" />
   </ItemGroup>
 
   <ItemGroup>

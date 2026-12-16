@@ -16,6 +16,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     private long CurrentTenantId => tenant?.TenantId ?? 0;
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<TenantEmbedOrigin> TenantEmbedOrigins => Set<TenantEmbedOrigin>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<Connector> Connectors => Set<Connector>();
     public DbSet<Document> Documents => Set<Document>();
@@ -45,6 +46,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
                 Name = "Mặc định",
                 CreatedAt = new DateTime(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc)
             });
+        });
+
+        b.Entity<TenantEmbedOrigin>(e =>
+        {
+            e.Property(x => x.Origin).HasMaxLength(300);
+            e.HasIndex(x => new { x.TenantId, x.Origin }).IsUnique();
+            e.HasQueryFilter(x => !x.IsDeleted);
         });
 
         b.Entity<Product>(e =>

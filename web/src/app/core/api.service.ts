@@ -182,6 +182,14 @@ export class ApiService {
     return firstValueFrom(this.http.put(`/api/tenants/${id}/active`, { isActive }));
   }
 
+  getEmbedOrigins(tenantId: number): Promise<string[]> {
+    return firstValueFrom(this.http.get<string[]>(`/api/tenants/${tenantId}/embed-origins`));
+  }
+
+  setEmbedOrigins(tenantId: number, origins: string[]): Promise<string[]> {
+    return firstValueFrom(this.http.put<string[]>(`/api/tenants/${tenantId}/embed-origins`, { origins }));
+  }
+
   listAudit(p: { userKey?: string; action?: string; page: number; pageSize: number }): Promise<AuditPage> {
     let params = new HttpParams().set('page', p.page).set('pageSize', p.pageSize);
     if (p.userKey?.trim()) params = params.set('userKey', p.userKey.trim());

@@ -27,6 +27,21 @@ const DEFAULT_TENANT_ID = 1;
         </div>
       </div>
 
+      @if (editing(); as t) {
+        <div class="card">
+          <h2>Nhúng widget — {{ t.name }}</h2>
+          <p class="muted">
+            Mỗi dòng một origin được phép nhúng khung chat vào trang của họ, ví dụ <span class="mono">https://erp.congty.vn</span>
+            (không đường dẫn, không dùng *). Để trống = không ai được nhúng.
+          </p>
+          <textarea rows="4" class="mono" style="width:100%" [ngModel]="originsText()" (ngModelChange)="originsText.set($event)"></textarea>
+          <div class="row">
+            <button type="button" class="btn" (click)="saveOrigins(t)">Lưu</button>
+            <button type="button" class="btn secondary" (click)="editing.set(null)">Đóng</button>
+          </div>
+        </div>
+      }
+
       <div class="card">
         <table>
           <thead><tr><th>Id</th><th>Mã</th><th>Tên</th><th>Trạng thái</th><th></th></tr></thead>
@@ -38,6 +53,7 @@ const DEFAULT_TENANT_ID = 1;
                 <td>{{ t.name }}</td>
                 <td><span class="tag" [class]="t.isActive ? 'success' : 'danger'">{{ t.isActive ? 'Đang hoạt động' : 'Đã khoá' }}</span></td>
                 <td class="actions">
+                  <button type="button" class="link" (click)="editOrigins(t)">Nhúng widget</button>
                   @if (t.id !== defaultId) {
                     <button type="button" class="link" [class.danger]="t.isActive" (click)="toggle(t)">{{ t.isActive ? 'Khoá' : 'Mở khoá' }}</button>
                   } @else {
@@ -63,6 +79,8 @@ export class TenantsPage implements OnInit {
   protected readonly name = signal('');
   protected readonly error = signal('');
   protected readonly message = signal('');
+  protected readonly editing = signal<Tenant | null>(null);
+  protected readonly originsText = signal('');
 
   ngOnInit(): void {
     void this.reload();
@@ -85,6 +103,29 @@ export class TenantsPage implements OnInit {
       this.code.set('');
       this.name.set('');
       await this.reload();
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  protected async editOrigins(t: Tenant): Promise<void> {
+    this.error.set('');
+    this.message.set('');
+    try {
+      this.originsText.set((await this.api.getEmbedOrigins(t.id)).join('\n'));
+      this.editing.set(t);
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  protected async saveOrigins(t: Tenant): Promise<void> {
+    this.error.set('');
+    this.message.set('');
+    try {
+      const saved = await this.api.setEmbedOrigins(t.id, this.originsText().split('\n').map(x => x.trim()).filter(Boolean));
+      this.originsText.set(saved.join('\n'));
+      this.message.set(`Đã lưu ${saved.length} origin được nhúng cho "${t.code}".`);
     } catch (e) {
       this.error.set(errorMessage(e));
     }

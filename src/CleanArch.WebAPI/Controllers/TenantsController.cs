@@ -1,3 +1,4 @@
+using CleanArch.Application.UseCases.Embed;
 using CleanArch.Application.UseCases.Tenants;
 using CleanArch.WebAPI.Models.Requests.Tenants;
 using CleanArch.WebAPI.Security;
@@ -30,4 +31,17 @@ public class TenantsController(ISender sender) : ControllerBase
         if (r.IsSuccess) return Ok(new { isActive = r.Value });
         return r.Error == SetTenantActiveCommandHandler.NotFound ? NotFound(new { error = r.Error }) : BadRequest(new { error = r.Error });
     }
+
+    [HttpGet("{id:long}/embed-origins")]
+    public async Task<IActionResult> GetEmbedOrigins(long id, CancellationToken ct) =>
+        RespondOrigins(await sender.Send(new ListEmbedOriginsQuery(id), ct));
+
+    [HttpPut("{id:long}/embed-origins")]
+    public async Task<IActionResult> ReplaceEmbedOrigins(long id, ReplaceEmbedOriginsRequest req, CancellationToken ct) =>
+        RespondOrigins(await sender.Send(new ReplaceEmbedOriginsCommand(id, req.Origins), ct));
+
+    private IActionResult RespondOrigins(CleanArch.Application.Common.Result<IReadOnlyList<string>> r) =>
+        r.IsSuccess ? Ok(r.Value)
+        : r.Error == EmbedOriginsHandlers.TenantNotFound ? NotFound(new { error = r.Error })
+        : BadRequest(new { error = r.Error });
 }
