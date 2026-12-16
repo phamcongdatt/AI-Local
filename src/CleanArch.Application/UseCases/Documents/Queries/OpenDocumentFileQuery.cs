@@ -20,7 +20,7 @@ public class OpenDocumentFileQueryHandler(
 {
     public async Task<DocumentFileDto> Handle(OpenDocumentFileQuery request, CancellationToken ct)
     {
-        var doc = await documents.FirstOrDefaultAsync(d => d.Id == request.Id && d.IsCurrent,
+        var doc = await documents.FirstOrDefaultAsync(d => d.Id == request.Id && (d.IsCurrent || request.IsAdmin),
             d => new { d.Id, d.Title, d.FilePath, d.MimeType }, ct);
         if (doc is null) return DocumentFileDto.NotFound;
 

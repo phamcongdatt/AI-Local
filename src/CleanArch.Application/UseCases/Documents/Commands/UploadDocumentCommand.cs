@@ -21,6 +21,7 @@ public record UploadDocumentCommand(
 public class UploadDocumentCommandValidator : AbstractValidator<UploadDocumentCommand>
 {
     private const int MaxAclEntries = 100;
+    internal const int MaxExternalIdLength = 256;
 
     public UploadDocumentCommandValidator()
     {
@@ -29,7 +30,7 @@ public class UploadDocumentCommandValidator : AbstractValidator<UploadDocumentCo
             .WithMessage($"Loại file không được hỗ trợ. Hỗ trợ: {string.Join(", ", FileTypes.SupportedExtensions)}.");
         RuleFor(x => x.Content).NotNull();
         RuleFor(x => x.Title).MaximumLength(500);
-        RuleFor(x => x.ExternalId).MaximumLength(256);
+        RuleFor(x => x.ExternalId).MaximumLength(MaxExternalIdLength);
         RuleFor(x => x.Acl!.Count).LessThanOrEqualTo(MaxAclEntries).When(x => x.Acl is not null);
         RuleForEach(x => x.Acl).Must(PrincipalNormalizer.IsValid)
             .WithMessage("Principal phải có dạng loại:giá-trị (loại là chữ thường, ví dụ user, group, role, department).");
@@ -85,11 +86,14 @@ public class UploadDocumentCommandHandler(
                 new UploadDocumentResultDto(failed.Id, DocumentStatus.Pending, AlreadyExisted: true, failed.Version));
         }
 
+        // Không có mã từ hệ thống gốc thì tên file là khoá: tải lại file cùng tên mà nội dung khác sẽ thành phiên bản mới, không ghi đè.
+        var externalId = request.ExternalId ?? VersionKey(request.FileName);
+
         var document = new Document
         {
             ConnectorId = connectorId,
             TenantId = source.TenantId,
-            ExternalId = request.ExternalId,
+            ExternalId = externalId,
             Title = string.IsNullOrWhiteSpace(request.Title) ? Path.GetFileNameWithoutExtension(request.FileName) : request.Title.Trim(),
             ContentHash = stored.Hash,
             FilePath = stored.Path,
@@ -99,11 +103,9 @@ public class UploadDocumentCommandHandler(
         };
 
         // Cùng ExternalId nhưng nội dung khác → phiên bản mới, bản đang hiệu lực trở thành bản cũ.
-        var previousId = request.ExternalId is null
-            ? null
-            : await documents.FirstOrDefaultAsync(
-                d => d.ConnectorId == connectorId && d.ExternalId == request.ExternalId && d.IsCurrent,
-                d => (long?)d.Id, ct);
+        var previousId = await documents.FirstOrDefaultAsync(
+            d => d.ConnectorId == connectorId && d.ExternalId == externalId && d.IsCurrent,
+            d => (long?)d.Id, ct);
         var previous = previousId is { } id ? await documents.GetByIdAsync(id, ct) : null;
 
         if (previous is null)
@@ -114,6 +116,12 @@ public class UploadDocumentCommandHandler(
         signal.Notify();
         return Result<UploadDocumentResultDto>.Success(
             new UploadDocumentResultDto(document.Id, document.Status, AlreadyExisted: false, document.Version));
+    }
+
+    private static string VersionKey(string fileName)
+    {
+        var name = Path.GetFileName(fileName).Trim().ToLowerInvariant();
+        return name.Length <= UploadDocumentCommandValidator.MaxExternalIdLength ? name : name[..UploadDocumentCommandValidator.MaxExternalIdLength];
     }
 
     private Task ReplaceManualAclAsync(long documentId, IReadOnlyList<string> principals, CancellationToken ct) =>

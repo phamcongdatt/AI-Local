@@ -30,6 +30,7 @@ public sealed class IngestHarness : IDisposable
         Acls = new EfRepository<DocumentAcl>(_ctx);
         Runs = new EfRepository<ConnectorRun>(_ctx);
         Uow = new UnitOfWork(_ctx);
+        Trash = new DocumentTrashStore(_ctx);
         Extractor = new FakeExtractor(() => Result<ExtractedContent>.Success(
             new ExtractedContent([new ExtractedPage(1, "Nội dung trang một."), new ExtractedPage(2, "Nội dung trang hai.")])));
     }
@@ -41,6 +42,7 @@ public sealed class IngestHarness : IDisposable
     public EfRepository<DocumentAcl> Acls { get; }
     public EfRepository<ConnectorRun> Runs { get; }
     public UnitOfWork Uow { get; }
+    public DocumentTrashStore Trash { get; }
     public InMemoryFileStore Files { get; } = new();
     public FakeIngestSignal Signal { get; } = new();
     public FixedTime Clock { get; } = new(Start);

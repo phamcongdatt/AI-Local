@@ -39,6 +39,7 @@ public class HybridSearchService(IChunkSearch chunkSearch, IEmbedder embedder)
                 titleHits.Select(h => h.ChunkId).ToList(), titleHits.Select(h => h.ChunkId).ToList()])
             .Select(x => byId[x.Id] with { Score = x.Score })
             .ToList();
+        hits = PreferNewestDuplicate(hits);
         if (maxPerDocument is { } cap) hits = LimitPerDocument(hits, cap);
         hits = hits.Take(take).ToList();
         return new SearchOutcome(hits, IsStrongEvidence(keyword, semantic, terms.Count));
@@ -67,6 +68,29 @@ public class HybridSearchService(IChunkSearch chunkSearch, IEmbedder embedder)
         if (keyword.Count == 0) return semantic;
         var keywordIds = keyword.Select(h => h.ChunkId).ToHashSet();
         return semantic.Where(h => keywordIds.Contains(h.ChunkId) || h.Score >= SearchPolicy.StrongSemanticScore).ToList();
+    }
+
+    /// <summary>
+    /// Hai tài liệu khác nhau có đoạn giống hệt chữ (bỏ khác biệt hoa/thường, dấu, khoảng trắng) là cùng một nội dung:
+    /// chỉ giữ các đoạn của tài liệu mới hơn (Id lớn hơn). Đoạn quá ngắn thì không gộp
+    /// vì những dòng như tiêu đề, "Điều 1" trùng nhau là chuyện thường.
+    /// </summary>
+    private static List<ChunkHit> PreferNewestDuplicate(List<ChunkHit> hits)
+    {
+        var newestDocument = new Dictionary<string, long>();
+        foreach (var h in hits)
+            if (DuplicateKey(h.Text) is { } key && (!newestDocument.TryGetValue(key, out var id) || h.DocumentId > id))
+                newestDocument[key] = h.DocumentId;
+
+        return hits.Where(h => DuplicateKey(h.Text) is not { } key || newestDocument[key] == h.DocumentId).ToList();
+    }
+
+    private const int MinDuplicateLength = 40;
+
+    private static string? DuplicateKey(string text)
+    {
+        var key = string.Concat(TextNormalizer.RemoveDiacritics(text).ToLowerInvariant().Where(char.IsLetterOrDigit));
+        return key.Length >= MinDuplicateLength ? key : null;
     }
 
     /// <summary>Giữ thứ tự xếp hạng nhưng mỗi tài liệu tối đa <paramref name="cap"/> đoạn.</summary>

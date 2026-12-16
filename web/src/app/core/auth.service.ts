@@ -11,6 +11,9 @@ export class AuthService {
   readonly session = this._session.asReadonly();
   readonly isLoggedIn = computed(() => this._session() !== null);
   readonly isAdmin = computed(() => this._session()?.isAdmin === true);
+  /** Người duyệt xoá/khôi phục tài liệu: quản trị viên hoặc nhóm role:doc-approver. Quyền thật do server kiểm tra. */
+  readonly canApproveTrash = computed(() =>
+    this._session()?.isAdmin === true || (this._session()?.principals ?? []).includes('role:doc-approver'));
   readonly isSuperAdmin = computed(() => this._session()?.isSuperAdmin === true);
   readonly tenantId = computed(() => this._session()?.tenantId ?? 1);
   readonly userKey = computed(() => this._session()?.userKey ?? '');

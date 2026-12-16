@@ -24,6 +24,7 @@ public static class DependencyInjection
                 sql => sql.EnableRetryOnFailure()));
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IDocumentTrashStore, DocumentTrashStore>();
         services.AddScoped<IChunkSearch, EfChunkSearch>();
 
         services.AddOptions<AiOptions>().BindConfiguration(AiOptions.SectionName)
@@ -54,6 +55,7 @@ public static class DependencyInjection
             .ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<IConnector, WatchFolderConnector>();
         services.AddHostedService<ConnectorSyncWorker>();
+        services.AddHostedService<TrashPurgeWorker>();
 
         services.AddOptions<WebhookOptions>().BindConfiguration(WebhookOptions.SectionName)
             .ValidateDataAnnotations().ValidateOnStart();

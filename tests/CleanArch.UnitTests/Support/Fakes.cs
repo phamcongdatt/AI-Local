@@ -35,6 +35,14 @@ public sealed class InMemoryFileStore : IFileStore
             ? Task.FromResult<Stream>(new MemoryStream(b))
             : throw new FileNotFoundException(path);
 
+    public Task DeleteAsync(string path, CancellationToken ct = default)
+    {
+        _files.Remove(path);
+        return Task.CompletedTask;
+    }
+
+    public bool Contains(string path) => _files.ContainsKey(path);
+
     public void Remove(string path) => _files.Remove(path);
 }
 

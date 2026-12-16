@@ -3,6 +3,7 @@ using CleanArch.Application.UseCases.Audit;
 using CleanArch.Application.UseCases.Documents.Commands;
 using CleanArch.Application.UseCases.Documents.DTOs;
 using CleanArch.Application.UseCases.Documents.Queries;
+using CleanArch.Application.UseCases.Documents.Trash;
 using CleanArch.Domain.Entities;
 using CleanArch.WebAPI.Models.Requests.Documents;
 using CleanArch.WebAPI.Security;
@@ -60,11 +61,63 @@ public class DocumentsController(ISender sender, IPrincipalResolver principals, 
             : BadRequest(new { error = r.Error });
     }
 
-    /// <summary>Xoá mềm tài liệu (FR-ING-006).</summary>
-    [HttpDelete("{id:long}")]
+    /// <summary>Các phiên bản của tài liệu (kể cả bản cũ).</summary>
+    [HttpGet("{id:long}/versions")]
     [Authorize(Policy = AuthPolicies.Admin)]
-    public async Task<IActionResult> Delete(long id, CancellationToken ct) =>
-        await Audited(await sender.Send(new DeleteDocumentCommand(id), ct), AuditActions.DocumentDelete, id, ct);
+    public async Task<IActionResult> Versions(long id, CancellationToken ct)
+    {
+        var r = await sender.Send(new GetDocumentVersionsQuery(id), ct);
+        return r.IsSuccess ? Ok(r.Value) : NotFound(new { error = r.Error });
+    }
+
+    public record TrashRequest(string Reason);
+
+    /// <summary>Đề nghị đưa tài liệu vào thùng rác; chưa mất gì cho tới khi người có quyền duyệt.</summary>
+    [HttpPost("{id:long}/trash-request")]
+    [Authorize(Policy = AuthPolicies.Admin)]
+    public async Task<IActionResult> RequestTrash(long id, [FromBody] TrashRequest req, CancellationToken ct)
+    {
+        var caller = await principals.ResolveAsync(ct);
+        return await Audited(await sender.Send(new RequestDocumentTrashCommand(id, req.Reason ?? "", caller.UserKey), ct),
+            AuditActions.DocumentTrashRequest, id, ct);
+    }
+
+    /// <summary>Duyệt yêu cầu xoá: tài liệu (cả các phiên bản) vào thùng rác và bị xoá vĩnh viễn sau 30 ngày nếu không khôi phục.</summary>
+    [HttpPost("{id:long}/trash-approve")]
+    [Authorize(AuthenticationSchemes = AuthSchemes.Bearer)]
+    public Task<IActionResult> ApproveTrash(long id, CancellationToken ct) => Decide(id, approve: true, AuditActions.DocumentTrashApprove, ct);
+
+    /// <summary>Từ chối yêu cầu xoá (người gửi cũng rút lại được yêu cầu của mình).</summary>
+    [HttpPost("{id:long}/trash-reject")]
+    [Authorize(AuthenticationSchemes = AuthSchemes.Bearer)]
+    public Task<IActionResult> RejectTrash(long id, CancellationToken ct) => Decide(id, approve: false, AuditActions.DocumentTrashReject, ct);
+
+    private async Task<IActionResult> Decide(long id, bool approve, string action, CancellationToken ct)
+    {
+        var caller = await principals.ResolveAsync(ct);
+        return await Audited(await sender.Send(new DecideDocumentTrashCommand(id, approve, caller.UserKey, TrashPolicy.CanApprove(caller)), ct),
+            action, id, ct);
+    }
+
+    /// <summary>Thùng rác và yêu cầu xoá đang chờ duyệt; chỉ người duyệt thấy.</summary>
+    [HttpGet("trash")]
+    [Authorize(AuthenticationSchemes = AuthSchemes.Bearer)]
+    public async Task<IActionResult> Trash(CancellationToken ct)
+    {
+        var caller = await principals.ResolveAsync(ct);
+        var r = await sender.Send(new ListTrashQuery(TrashPolicy.CanApprove(caller)), ct);
+        return r.IsSuccess ? Ok(r.Value) : StatusCode(StatusCodes.Status403Forbidden, new { error = r.Error });
+    }
+
+    /// <summary>Khôi phục tài liệu (cả các phiên bản) từ thùng rác.</summary>
+    [HttpPost("{id:long}/restore")]
+    [Authorize(AuthenticationSchemes = AuthSchemes.Bearer)]
+    public async Task<IActionResult> Restore(long id, CancellationToken ct)
+    {
+        var caller = await principals.ResolveAsync(ct);
+        return await Audited(await sender.Send(new RestoreDocumentCommand(id, TrashPolicy.CanApprove(caller)), ct),
+            AuditActions.DocumentRestore, id, ct);
+    }
 
     /// <summary>Xử lý lại tài liệu đang ở trạng thái Lỗi.</summary>
     [HttpPost("{id:long}/reprocess")]
@@ -75,9 +128,12 @@ public class DocumentsController(ISender sender, IPrincipalResolver principals, 
     private async Task<IActionResult> Audited(CleanArch.Application.Common.Result<bool> result, string action, long documentId, CancellationToken ct)
     {
         if (!result.IsSuccess)
-            return result.Error == DeleteDocumentCommandHandler.NotFound
-                ? NotFound(new { error = result.Error })
-                : BadRequest(new { error = result.Error });
+            return result.Error switch
+            {
+                TrashErrors.NotFound => NotFound(new { error = result.Error }),
+                TrashErrors.Forbidden => StatusCode(StatusCodes.Status403Forbidden, new { error = result.Error }),
+                _ => BadRequest(new { error = result.Error })
+            };
 
         var caller = await principals.ResolveAsync(ct);
         await audit.RecordAsync(caller.UserKey, action, null, [], [documentId], ct);

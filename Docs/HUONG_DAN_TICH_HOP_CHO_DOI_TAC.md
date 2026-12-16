@@ -14,6 +14,7 @@ Có ba cách dùng, có thể kết hợp:
 | Đưa tài liệu của bạn vào Vault và quy định ai được xem | Máy chủ của bạn gọi API đẩy tài liệu bằng API key của connector | 4 |
 | Cho người dùng hỏi đáp ngay trong giao diện của bạn | Nhúng widget (một dòng `<script>`) | 5 |
 | Tự làm giao diện hỏi đáp riêng | Máy chủ của bạn gọi API hỏi đáp thay người dùng | 6 |
+| Cập nhật phiên bản tài liệu, xoá tài liệu | Đẩy lại cùng `externalId` để ra phiên bản mới; xoá phải qua thùng rác có duyệt | 4d |
 
 Nguyên tắc chung: **hệ thống của bạn là nơi biết người dùng là ai và thuộc nhóm nào**. Mỗi lần gọi, bạn gửi danh tính và các nhóm của người đó; Vault chỉ trả về tài liệu mà các nhóm đó được phép xem. Vault không gọi ngược về hệ thống của bạn.
 
@@ -197,6 +198,24 @@ Content-Type: application/json
 
 `parent` là phòng quản lý, `child` là phòng trực thuộc.
 
+### 4d. Phiên bản tài liệu và xoá tài liệu
+
+**Phiên bản (không ghi đè).** Tải lên tài liệu cùng mã nguồn thì Vault **giữ bản cũ và tạo phiên bản mới** (v2, v3…), không bao giờ ghi đè:
+
+- Đẩy qua connector: cùng `externalId` (mục 4a) thành phiên bản mới. Cùng nội dung hệt bản hiện hành thì Vault bỏ qua, không tạo thêm.
+- Tải tay trên giao diện Vault: cùng **tên file** (không phân biệt hoa thường) thì thành phiên bản mới.
+- Chỉ phiên bản mới nhất được dùng để hỏi đáp, tìm kiếm và hiện trong cây tài liệu. Quản trị viên Vault xem được danh sách phiên bản và mở file bản cũ ở tab "Quản lý".
+- **Ưu tiên bản mới:** nếu hai tài liệu khác nhau có đoạn nội dung giống hệt nhau, kết quả hỏi đáp, tìm kiếm và tìm bằng file chỉ lấy đoạn của tài liệu mới hơn.
+
+**Xoá tài liệu: không có xoá thẳng.** API xoá trực tiếp đã bị bỏ, và connector **không** có quyền xoá. Quy trình:
+
+1. Quản trị viên tenant bấm "Yêu cầu xoá" kèm lý do. Trong lúc chờ, tài liệu vẫn dùng bình thường.
+2. Người duyệt (quản trị viên khác, hoặc người có principal `role:doc-approver`) duyệt hoặc từ chối. Người gửi yêu cầu không tự duyệt được, chỉ rút lại được.
+3. Khi duyệt, cả chuỗi phiên bản vào **thùng rác**: biến khỏi hỏi đáp, tìm kiếm và cây tài liệu. Chỉ người duyệt thấy thùng rác và bấm "Khôi phục".
+4. Quá **30 ngày** không khôi phục thì tự xoá vĩnh viễn (cả nội dung đã nạp và file gốc).
+
+Khôi phục bị từ chối nếu trong lúc đó đã có tài liệu cùng tên hiện hành; xử lý bản mới trước. Nếu bạn cần xoá một tài liệu đã đẩy lên, hãy nhờ quản trị viên Vault làm theo quy trình trên. Mọi bước đều được ghi nhật ký.
+
 ## 5. Nhúng widget hỏi đáp vào trang của bạn
 
 Khung chat gọn chạy trong `iframe` nên CSS/JavaScript của hai bên không đụng nhau, không làm vỡ giao diện của bạn. Secret chỉ nằm ở máy chủ của bạn; trình duyệt người dùng chỉ nhận **token ngắn hạn** (mặc định 10 phút).
@@ -296,6 +315,16 @@ Tất cả dùng 5 header ở mục 3 và kiểu `application/json`:
 | `POST /api/search` | Tìm đoạn tài liệu liên quan, không sinh câu trả lời. Body: `{"query": "...", "page": 1, "pageSize": 10}` |
 | `POST /api/ask` | Hỏi và nhận câu trả lời kèm nguồn trích dẫn. Body: `{"question": "..."}` |
 | `POST /api/ask/stream` | Như trên nhưng nhận câu trả lời dần dần (Server-Sent Events) |
+| `POST /api/search/by-file` | Tìm tài liệu liên quan bằng file đính kèm (xem bên dưới) |
+| `GET /api/documents/tree` | Cây phòng ban/nhóm chỉ gồm tài liệu người đó được xem |
+| `GET /api/documents/{id}/file` | Mở/tải file tài liệu (chỉ khi người đó có quyền xem; luôn là phiên bản hiện hành) |
+| `GET /api/chats`, `GET /api/chats/{id}` | Danh sách và nội dung cuộc trò chuyện của chính người dùng |
+| `PUT /api/chats/{id}`, `DELETE /api/chats/{id}` | Đổi tên, xoá cuộc trò chuyện của chính người dùng |
+| `GET /api/integration/check` | Tự kiểm tra kết nối (mục 7a) |
+
+Lịch sử chat lưu ở Vault theo từng `X-Identity-User`, nên hãy gửi **cùng một định danh ổn định** cho mỗi người (không đổi giữa các lần gọi) thì họ mới thấy lại lịch sử của mình. Hỏi tiếp trong cùng cuộc trò chuyện bằng cách gửi kèm `sessionId`.
+
+Các API quản trị (tải lên, yêu cầu xoá, thùng rác, phiên bản, phân quyền, tenant) **không** mở cho khoá HMAC; chỉ quản trị viên Vault dùng trên giao diện của Vault.
 
 Kết quả luôn giới hạn theo tenant của bạn và principal của người dùng được ký. Không gọi trực tiếp từ trình duyệt bằng secret; hãy gọi qua máy chủ của bạn, hoặc dùng widget (mục 5).
 
@@ -342,6 +371,9 @@ Có sẵn script chạy một lần cho mọi bước (`testdata/external-system
 - [ ] `check_integration.py` (mục 7a) báo đạt toàn bộ
 - [ ] Gọi thử `POST /api/search` bằng dòng lệnh ở mục 3 nhận 200
 - [ ] Đẩy thử một tài liệu với `acl` rõ ràng và kiểm tra: người trong nhóm thấy, người ngoài nhóm không thấy
+- [ ] Đẩy lại tài liệu cùng `externalId` có nội dung khác: ra phiên bản mới, hỏi đáp chỉ dùng bản mới nhất
+- [ ] Đã biết xoá tài liệu phải qua thùng rác có duyệt (nhờ quản trị viên Vault), 30 ngày mới xoá hẳn
+- [ ] `X-Identity-User` của mỗi người ổn định giữa các lần gọi (để giữ lịch sử chat)
 - [ ] (Nếu nhúng widget) origin đã đăng ký; API cấp token chỉ trả cho người đã đăng nhập
 - [ ] (Nếu có cơ cấu phòng ban) đã đẩy cây và thử với tài khoản phòng cha và phòng con
 - [ ] Có kế hoạch xoay `secret` khi nghi lộ (nhờ quản trị viên Vault đổi và cập nhật lại phía bạn)

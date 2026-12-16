@@ -12,4 +12,7 @@ public interface IFileStore
 
     /// <summary>Mở file để đọc. Ném FileNotFoundException nếu không có, ArgumentException nếu path không hợp lệ.</summary>
     Task<Stream> OpenReadAsync(string path, CancellationToken ct = default);
+
+    /// <summary>Xoá file khỏi kho (đã chắc chắn không còn tài liệu nào dùng). Không có file thì bỏ qua.</summary>
+    Task DeleteAsync(string path, CancellationToken ct = default);
 }

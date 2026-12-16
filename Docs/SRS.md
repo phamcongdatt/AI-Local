@@ -231,7 +231,7 @@ Quy ước: controller mỏng gọi `ISender`; thành công/thất bại theo `R
 | GET | `/api/documents` | Danh sách, lọc, phân trang (chỉ tài liệu có quyền) | JWT | FR-UI-004 |
 | GET | `/api/documents/{id}` | Chi tiết và trạng thái xử lý | JWT | FR-UI-004 |
 | GET | `/api/documents/{id}/file` | Tải/mở file gốc, kiểm tra ACL | JWT | FR-ACL-008 |
-| DELETE | `/api/documents/{id}` | Xoá mềm | JWT quản trị | FR-ING-006 |
+| POST | `/api/documents/{id}/trash-request`, `trash-approve`, `trash-reject`, `restore`; GET `/api/documents/trash`, `/{id}/versions` | Thùng rác có duyệt (giữ 30 ngày), phiên bản | JWT quản trị / người duyệt | FR-ING-006 |
 | POST | `/api/search` | Tìm kiếm lai, đã lọc ACL | JWT hoặc API key + danh tính ký | FR-SRC-003 |
 | POST | `/api/ask` | Hỏi đáp RAG; hỗ trợ SSE | JWT hoặc API key + danh tính ký | FR-ASK-001..003 |
 | GET/POST/PUT | `/api/connectors` | Quản lý connector | JWT quản trị | FR-CON-008 |
