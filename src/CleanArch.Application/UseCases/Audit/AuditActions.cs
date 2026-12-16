@@ -18,4 +18,6 @@ public static class AuditActions
     public const string DocumentTrashReject = "document.trash-reject";
     public const string DocumentRestore = "document.restore";
     public const string DocumentReprocess = "document.reprocess";
+    public const string DocumentUpload = "document.upload";
+    public const string DocumentPurge = "document.purge";
 }

@@ -18,6 +18,8 @@ Cập nhật: 16/12/2026 (lần 9). Đối chiếu theo mã yêu cầu trong [SR
 | 9 | Nhớ ngữ cảnh hội thoại trong phiên (viết lại câu hỏi nối tiếp) (ngoài SRS) | ✅ code xong, chưa chạy thử với Ollama; chưa có tóm tắt phiên dài, chưa nhớ giữa các phiên |
 | 10 | Đa tenant: cách ly dữ liệu theo hệ thống khách, cây phân quyền (phòng cha thấy phòng con), cây tài liệu, màn quản lý tenant, cổng đẩy cây bằng connector (ngoài SRS) | ✅ đã deploy dev; xem `TICH_HOP_HE_THONG_NGOAI.md`. Chưa làm: JWT của IdP ngoài, secret theo tenant trong DB |
 | 11 | Widget nhúng (iframe `/embed` + `embed.js` + `POST /api/embed/token`, token ngắn hạn giới hạn phạm vi, origin nhúng theo tenant; ngăn Lịch sử và Tài liệu trong widget; ngoài SRS, FR-UI-008) | ✅ code xong, **cần áp dụng migration `AddTenantEmbedOrigins`**; chưa thử với hệ thống khách thật |
+| 12 | Tìm tài liệu liên quan bằng file (`POST /api/search/by-file`, ghi vào lịch sử chat, lọc lạc đề theo ngưỡng từ khoá), API tự kiểm tra `GET /api/integration/check`, script `check_integration.py`, tài liệu `HUONG_DAN_TICH_HOP_CHO_DOI_TAC.md` (ngoài SRS) | ✅ đã deploy dev, thử với tenant `timesheet` |
+| 13 | Thùng rác có duyệt, phiên bản v2 theo tên file/`externalId`, ưu tiên tài liệu mới khi trùng nội dung (ngoài SRS) | ✅ code xong, 357/357 test đạt, **đã deploy dev (16/12) và migration `AddDocumentTrash` đã áp dụng**; **chưa thử luồng thật** (yêu cầu → duyệt bằng người thứ hai → khôi phục, quá 30 ngày, giao diện tab Thùng rác); commit `f42cbde`, chưa có pull request `master` → `main` |
 
 ## Chi tiết theo SRS
 
@@ -129,6 +131,13 @@ Chưa chạy bước nghiệm thu nào trên môi trường thật.
 ## Sự cố CI đã xử lý
 - Commit `71f2a82` làm `AskQuery.cs` hỏng cú pháp (dòng 43–48) nên CI báo CS1002/CS1001; đã sửa ở commit `567637f`, build Release và 244/244 test đạt cục bộ (254/254 sau lần 8). Chưa xác nhận CI xanh trên GitHub. Nhánh `master` mới được push lên `origin/master` (15/12); remote chỉ có `main` nên chưa có pull request `master` → `main`.
 
+## Tích hợp đối tác timesheet (dev, 16/12)
+- Tenant `timesheet` (Id 3), connector Rest Id 10004; `GET /api/integration/check` bằng khoá connector trả ok, 104 tài liệu, không có vấn đề cấu hình. Origin widget đã đăng ký mới chỉ có `http://localhost:4200`.
+- Cấu hình phía họ còn thiếu `Secret` (trống): lấy từ `Auth__SignedIdentity__Secrets__timesheet-key` trong `.env` của Vault (secret thử nghiệm, production phải sinh mới), gửi qua kênh riêng. `Host` đang là `localhost:8080`, chỉ đúng khi chạy cùng máy; máy khác dùng IP LAN hoặc tên miền.
+- Cần origin thật của trang timesheet để thêm vào tenant. API key connector đã xuất hiện trong chat nên nên xoay lại.
+- Quyết định đã chốt: giao diện widget do Vault quyết định; đối tác chỉ chỉnh `data-mode`, `data-target`, `data-primary`, `data-theme`.
+- Giới hạn thùng rác: gộp trùng nội dung chỉ so khớp chữ chính xác (đoạn ≥ 40 ký tự); tài liệu cũ chưa có mã nguồn chưa gom thành phiên bản; người yêu cầu không tự duyệt nên cần ít nhất hai tài khoản.
+
 ## Việc kế tiếp (đề xuất)
 1. Tắt WebAPI, chạy `ng build` vào `wwwroot`, chạy lại để áp dụng migration `AddConnectorRuns` và `AddChatSessions`; thử chat thật (hỏi, tải lại trang, đổi phiên, câu nối tiếp) và nghiệm thu AC-01 với bộ tài liệu mẫu (kho hiện có 16 tài liệu).
 2. Nối `ng build` vào `dotnet publish`.
@@ -138,3 +147,4 @@ Chưa chạy bước nghiệm thu nào trên môi trường thật.
 6. Cập nhật SRS (FR-ASK-004, AC-04) cho khớp hành vi trò chuyện không phân loại riêng; thêm yêu cầu phiên chat vào SRS.
 7. Sửa câu xã giao trả sai "không tìm thấy": khi nhánh RAG ra "không tìm thấy" hoặc không có trích dẫn, gọi thêm một lần prompt xã giao ngắn không kèm đoạn trích (đã đề xuất, chờ duyệt). Thử `qwen2.5:7b` trên dev: đáp xã giao đúng hơn nhưng 30–110 giây mỗi câu trong 8 GB RAM của WSL; cần quyết định giữ 7B hay thêm RAM/GPU.
 8. Tóm tắt phiên dài, bộ nhớ giữa các phiên; cân nhắc model 7B hoặc GPU để giảm độ trễ và tăng chất lượng viết lại câu hỏi.
+9. Thử luồng thùng rác/phiên bản trên dev bằng hai tài khoản, tạo pull request `master` → `main`, xoá dữ liệu thử trên dev (connector 3 "ERP gia lap", tenant Id 2, tài liệu/phiên chat thử của `timesheet`, secret mẫu `erpgl`).

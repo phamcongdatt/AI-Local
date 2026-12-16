@@ -214,7 +214,7 @@ Content-Type: application/json
 3. Khi duyệt, cả chuỗi phiên bản vào **thùng rác**: biến khỏi hỏi đáp, tìm kiếm và cây tài liệu. Chỉ người duyệt thấy thùng rác và bấm "Khôi phục".
 4. Quá **30 ngày** không khôi phục thì tự xoá vĩnh viễn (cả nội dung đã nạp và file gốc).
 
-Khôi phục bị từ chối nếu trong lúc đó đã có tài liệu cùng tên hiện hành; xử lý bản mới trước. Nếu bạn cần xoá một tài liệu đã đẩy lên, hãy nhờ quản trị viên Vault làm theo quy trình trên. Mọi bước đều được ghi nhật ký.
+Khôi phục bị từ chối nếu trong lúc đó đã có tài liệu cùng tên hiện hành; xử lý bản mới trước. Nếu bạn cần xoá một tài liệu đã đẩy lên, hãy nhờ quản trị viên Vault làm theo quy trình trên. Mọi bước (yêu cầu, duyệt, từ chối, khôi phục, tự xoá sau 30 ngày) và mỗi lần bạn đẩy tài liệu hoặc phiên bản mới lên đều được ghi vào nhật ký truy cập của Vault (không phải lịch sử chat).
 
 ## 5. Nhúng widget hỏi đáp vào trang của bạn
 
@@ -300,7 +300,7 @@ Token sắp hết hạn thì khung tự xin lại.
 
 ### Giới hạn của token widget
 
-- Widget có ba ngăn: **Hỏi đáp**, **Lịch sử** (mở lại, đổi tên, xoá cuộc trò chuyện của chính người dùng) và **Tài liệu** (cây phòng ban chỉ gồm tài liệu người đó được xem, bấm để mở tệp). Không có tải lên, sửa, xoá tài liệu hay phân quyền trong widget; những việc đó làm từ máy chủ của bạn (mục 4).
+- Widget có ba ngăn: **Hỏi đáp**, **Cuộc trò chuyện** (mở lại, đổi tên, xoá các cuộc trò chuyện của chính người dùng) và **Tài liệu** (cây phòng ban chỉ gồm tài liệu người đó được xem, bấm để mở tệp). Không có tải lên, sửa, xoá tài liệu hay phân quyền trong widget; những việc đó làm từ máy chủ của bạn (mục 4).
 - Chỉ gọi được hỏi đáp, tìm kiếm, lịch sử chat, cây tài liệu (`GET /api/documents/tree`) và mở tệp tài liệu. Mọi API khác (quản trị, nạp tài liệu, tenant…) trả **403**, kể cả khi người dùng là quản trị viên bên hệ thống của bạn.
 - Không có quyền quản trị.
 - Quyền xem tài liệu vẫn theo principal bạn đã ký và cây phòng ban.
@@ -322,7 +322,11 @@ Tất cả dùng 5 header ở mục 3 và kiểu `application/json`:
 | `PUT /api/chats/{id}`, `DELETE /api/chats/{id}` | Đổi tên, xoá cuộc trò chuyện của chính người dùng |
 | `GET /api/integration/check` | Tự kiểm tra kết nối (mục 7a) |
 
-Lịch sử chat lưu ở Vault theo từng `X-Identity-User`, nên hãy gửi **cùng một định danh ổn định** cho mỗi người (không đổi giữa các lần gọi) thì họ mới thấy lại lịch sử của mình. Hỏi tiếp trong cùng cuộc trò chuyện bằng cách gửi kèm `sessionId`.
+Các cuộc trò chuyện (lịch sử chat) lưu ở Vault theo từng `X-Identity-User`, nên hãy gửi **cùng một định danh ổn định** cho mỗi người (không đổi giữa các lần gọi) thì họ mới thấy lại các cuộc trò chuyện của mình. Hỏi tiếp trong cùng cuộc trò chuyện bằng cách gửi kèm `sessionId`.
+
+> **Lưu ý thuật ngữ — hai thứ khác nhau.**
+> - **Cuộc trò chuyện** (lịch sử chat): nội dung hỏi và đáp của từng người, chỉ chính họ xem được, qua `/api/chats` hoặc ngăn "Cuộc trò chuyện" của widget.
+> - **Nhật ký truy cập** (audit): bản ghi của Vault về ai đã tìm, hỏi, mở tài liệu, duyệt xoá… Chỉ quản trị viên Vault xem trên giao diện Vault, không có API cho khoá HMAC và không hiện trong widget.
 
 Các API quản trị (tải lên, yêu cầu xoá, thùng rác, phiên bản, phân quyền, tenant) **không** mở cho khoá HMAC; chỉ quản trị viên Vault dùng trên giao diện của Vault.
 
@@ -330,9 +334,9 @@ Kết quả luôn giới hạn theo tenant của bạn và principal của ngư�
 
 ### Tìm tài liệu liên quan bằng file
 
-Người dùng bấm 📎 trong widget để gửi một file (PDF, Word `.docx`, Excel `.xlsx`, `.txt`; tối đa 10 MB). Vault đọc file trong bộ nhớ, lấy từ khoá chính rồi trả về các tài liệu liên quan **chỉ trong phạm vi người đó có quyền xem**. File không được lưu vào kho, nhưng lượt tìm (tên file, câu hỏi kèm theo và danh sách tài liệu liên quan) được ghi vào lịch sử chat của người dùng như một lượt hỏi đáp, nên mở lại cuộc trò chuyện vẫn thấy. Từ máy chủ của bạn có thể gọi `POST /api/search/by-file` (multipart: `file`, `question` và `sessionId` tuỳ chọn; có `sessionId` thì ghi nối vào cuộc trò chuyện đó, không thì tạo mới; kết quả trả thêm `sessionId`, `reply`, `sources`) với 5 header HMAC như `/api/search`. Mỗi tài liệu trả một dòng kèm đoạn trích tốt nhất và `keywords` đã dùng để tìm.
+Người dùng bấm 📎 trong widget để gửi một file (PDF, Word `.docx`, Excel `.xlsx`, `.txt`; tối đa 10 MB). Vault đọc file trong bộ nhớ, lấy từ khoá chính rồi trả về các tài liệu liên quan **chỉ trong phạm vi người đó có quyền xem**. File không được lưu vào kho, nhưng lượt tìm (tên file, câu hỏi kèm theo và danh sách tài liệu liên quan) được ghi vào cuộc trò chuyện của người dùng như một lượt hỏi đáp, nên mở lại cuộc trò chuyện vẫn thấy. Từ máy chủ của bạn có thể gọi `POST /api/search/by-file` (multipart: `file`, `question` và `sessionId` tuỳ chọn; có `sessionId` thì ghi nối vào cuộc trò chuyện đó, không thì tạo mới; kết quả trả thêm `sessionId`, `reply`, `sources`) với 5 header HMAC như `/api/search`. Mỗi tài liệu trả một dòng kèm đoạn trích tốt nhất và `keywords` đã dùng để tìm.
 
-Khi widget tải lại, nó tự mở lại cuộc trò chuyện gần nhất của người dùng (lịch sử lưu ở Vault theo từng người, không lưu ở trình duyệt).
+Khi widget tải lại, nó tự mở lại cuộc trò chuyện gần nhất của người dùng (cuộc trò chuyện lưu ở Vault theo từng người, không lưu ở trình duyệt).
 
 ## 7. Mã lỗi thường gặp
 

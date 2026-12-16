@@ -103,6 +103,26 @@ X-Api-Key: <api key của connector>
 
 Cây có vòng hoặc principal tự làm cha chính nó bị từ chối. Nên gọi lại mỗi khi cơ cấu bên hệ thống khách đổi. Màn hình "Cây tài liệu" dựng theo các phòng `dept` và chỉ hiện nhánh người xem có quyền.
 
+### 3c. Phiên bản, xoá tài liệu và thùng rác
+
+**Phiên bản (không ghi đè).** Đẩy lại cùng `externalId` (hoặc tải tay cùng tên file, không phân biệt hoa thường) thì Vault giữ bản cũ và tạo phiên bản mới (v2, v3…). Cùng nội dung hệt bản hiện hành thì bỏ qua. Chỉ phiên bản mới nhất được dùng để hỏi đáp, tìm kiếm và hiện trong cây tài liệu.
+
+**Xoá phải qua duyệt.** Không có API xoá thẳng, và các API dưới đây **không mở cho khoá HMAC hay API key connector**: chỉ quản trị viên dùng trên giao diện Vault (hoặc JWT quản trị). Hệ thống khách muốn xoá thì nhờ quản trị viên Vault.
+
+| Bước | API | Ai gọi |
+|---|---|---|
+| Yêu cầu xoá (kèm lý do) | `POST /api/documents/{id}/trash-request` | Quản trị viên |
+| Duyệt / từ chối | `POST /api/documents/{id}/trash-approve` · `trash-reject` | Người duyệt: quản trị viên khác, hoặc principal `role:doc-approver`. **Không tự duyệt yêu cầu của mình** |
+| Xem thùng rác | `GET /api/documents/trash` | Chỉ người duyệt |
+| Khôi phục | `POST /api/documents/{id}/restore` | Người duyệt |
+
+- Duyệt xoá thì **cả chuỗi phiên bản** vào thùng rác: biến khỏi hỏi đáp, tìm kiếm, cây tài liệu và widget (đoạn đã nạp vẫn được giữ để khôi phục).
+- Quá **30 ngày** không khôi phục thì `TrashPurgeWorker` (chạy 6 giờ/lần) xoá vĩnh viễn.
+- Khôi phục bị từ chối nếu đã có tài liệu cùng tên hiện hành; xử lý bản mới trước.
+- Cần **ít nhất hai tài khoản** có quyền duyệt (người yêu cầu và người duyệt phải khác nhau).
+- Mọi bước đều ghi vào **nhật ký truy cập** của Vault (không phải lịch sử chat): `document.trash-request`, `document.trash-approve`, `document.trash-reject`, `document.restore`. Tải tài liệu lên (kể cả ra phiên bản mới) ghi `document.upload`: người dùng là quản trị viên, hoặc `connector:{id}` khi đẩy qua API key. Tải lại đúng nội dung đã có thì không ghi. Việc tự xoá vĩnh viễn sau 30 ngày ghi `document.purge` với người dùng `system`, kèm tên các tài liệu đã xoá.
+- Nguồn nạp kiểu quét (watch folder) tự nạp file không ghi `document.upload`; xem lịch sử các lần quét ở nút "Lịch sử chạy" của Nguồn nạp.
+
 ## 4. Hỏi đáp / tìm kiếm
 
 `POST /api/search`, `POST /api/ask`, `POST /api/ask/stream` với bộ header ký ở mục 2. Kết quả luôn giới hạn theo tenant và principal của người gọi.
@@ -152,7 +172,9 @@ app.get('/kv/token', requireLogin, async (req, res) => {
 
 Muốn tự nhúng không dùng script: `<iframe src="https://KV_HOST/embed?t=ma-tenant">`, rồi khi nhận `postMessage {type:'kv:ready'}` hoặc `{type:'kv:need-token'}` từ khung thì gửi lại `{type:'kv:token', token, expiresAt}` tới đúng origin của Knowledge Vault.
 
-**Các ngăn của widget:** *Hỏi đáp*, *Lịch sử* (mở lại, đổi tên, xoá cuộc trò chuyện của chính người dùng) và *Tài liệu* (cây phòng ban chỉ gồm tài liệu người đó được xem, bấm để mở tệp). Tải lên, sửa, xoá tài liệu và phân quyền **không** có trong widget; hệ thống khách làm qua máy chủ của mình (mục 3).
+**Các ngăn của widget:** *Hỏi đáp*, *Cuộc trò chuyện* (mở lại, đổi tên, xoá các cuộc trò chuyện của chính người dùng) và *Tài liệu* (cây phòng ban chỉ gồm tài liệu người đó được xem, bấm để mở tệp). Tải lên, sửa, xoá tài liệu và phân quyền **không** có trong widget; hệ thống khách làm qua máy chủ của mình (mục 3).
+
+**Lưu ý thuật ngữ:** *Cuộc trò chuyện* (lịch sử chat) là nội dung hỏi đáp của từng người, chỉ chính họ xem. *Nhật ký truy cập* (audit) là bản ghi của Vault về ai tìm, hỏi, mở tài liệu, duyệt xoá…; chỉ quản trị viên Vault xem trên giao diện Vault, không có trong widget và không mở cho khoá HMAC.
 
 **Giới hạn của token widget:** chỉ gọi `/api/ask`, `/api/search`, `/api/chats`, `/api/documents/tree` (cây tài liệu đã lọc theo quyền) và mở tệp tài liệu (`/api/documents/{id}/file`); mọi API khác (quản trị, nạp tài liệu, tenant…) trả 403, kể cả khi người dùng là quản trị viên bên hệ thống khách. Token không có quyền quản trị. Quyền xem tài liệu vẫn theo principal đã ký, cộng cây phòng ban.
 

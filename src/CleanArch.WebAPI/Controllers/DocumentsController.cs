@@ -56,9 +56,11 @@ public class DocumentsController(ISender sender, IPrincipalResolver principals, 
     {
         await using var stream = req.File.OpenReadStream();
         var r = await sender.Send(new UploadDocumentCommand(req.File.FileName, stream, req.Title, ExternalId: req.ExternalId, Acl: req.Acl), ct);
-        return r.IsSuccess
-            ? AcceptedAtAction(nameof(Get), new { id = r.Value!.DocumentId }, r.Value)
-            : BadRequest(new { error = r.Error });
+        if (!r.IsSuccess) return BadRequest(new { error = r.Error });
+
+        var caller = await principals.ResolveAsync(ct);
+        await audit.RecordUploadAsync(caller.UserKey, req.File.FileName, req.ExternalId, r.Value!, ct);
+        return AcceptedAtAction(nameof(Get), new { id = r.Value!.DocumentId }, r.Value);
     }
 
     /// <summary>Các phiên bản của tài liệu (kể cả bản cũ).</summary>

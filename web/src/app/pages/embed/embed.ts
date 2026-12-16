@@ -23,7 +23,7 @@ type View = 'chat' | 'history' | 'docs';
     <div class="embed">
       <nav class="tabs" role="tablist">
         <button type="button" role="tab" [class.on]="view() === 'chat'" [attr.aria-selected]="view() === 'chat'" (click)="show('chat')">Hỏi đáp</button>
-        <button type="button" role="tab" [class.on]="view() === 'history'" [attr.aria-selected]="view() === 'history'" (click)="show('history')">Lịch sử</button>
+        <button type="button" role="tab" [class.on]="view() === 'history'" [attr.aria-selected]="view() === 'history'" (click)="show('history')">Cuộc trò chuyện</button>
         <button type="button" role="tab" [class.on]="view() === 'docs'" [attr.aria-selected]="view() === 'docs'" (click)="show('docs')">Tài liệu</button>
         <span class="grow"></span>
         @if (view() === 'chat' && lines().length) { <button type="button" class="new" (click)="newChat()">+ Mới</button> }
