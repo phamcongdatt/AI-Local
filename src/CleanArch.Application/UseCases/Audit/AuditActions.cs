@@ -20,5 +20,10 @@ public static class AuditActions
     public const string DocumentReprocess = "document.reprocess";
     public const string DocumentUpload = "document.upload";
     public const string DocumentPurge = "document.purge";
+    public const string DocumentShare = "document.share";
+    public const string DocumentUnshare = "document.unshare";
+    public const string DocumentMove = "document.move";
+    public const string FolderCreate = "folder.create";
+    public const string FolderAcl = "folder.acl";
     public const string AuthAdminToken = "auth.admin-token";
 }

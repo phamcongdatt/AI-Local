@@ -85,6 +85,16 @@ public class RunConnectorSyncCommandHandler(
         return new ConnectorSyncResultDto(context.ConnectorId, listed.Value!.Count, ingested, skipped, failed);
     }
 
+    /// <summary>Thư mục cha trong ExternalId của watch folder (ví dụ <c>Hợp đồng/2026/a.pdf</c> → <c>Hợp đồng/2026</c>); file ở gốc thì không có.</summary>
+    private static string? DirectoryOf(string externalId)
+    {
+        var slash = externalId.LastIndexOf('/');
+        if (slash <= 0) return null;
+        var directory = externalId[..slash];
+        // Quá sâu hoặc tên không hợp lệ thì để tài liệu chưa phân loại chứ không bỏ lỡ file.
+        return FolderPath.TryParse(directory, out var segments, out _) && segments.Count > 0 ? directory : null;
+    }
+
     /// <summary>Đã nạp cùng ExternalId, cùng kích thước, và nguồn không sửa sau lần nạp đó thì không cần đọc lại file.</summary>
     private async Task<bool> IsUnchangedAsync(long connectorId, ConnectorChange change, CancellationToken ct)
     {
@@ -98,7 +108,8 @@ public class RunConnectorSyncCommandHandler(
     {
         await using var content = await connector.FetchAsync(context, change, ct);
         var uploaded = await sender.Send(new UploadDocumentCommand(
-            change.FileName, content, ConnectorId: context.ConnectorId, ExternalId: change.ExternalId), ct);
+            change.FileName, content, ConnectorId: context.ConnectorId, ExternalId: change.ExternalId,
+            Path: connector.Type == ConnectorType.WatchFolder ? DirectoryOf(change.ExternalId) : null), ct);
         if (!uploaded.IsSuccess)
         {
             logger.LogWarning("Connector {ConnectorId} bị từ chối {ExternalId}: {Error}", context.ConnectorId, change.ExternalId, uploaded.Error);

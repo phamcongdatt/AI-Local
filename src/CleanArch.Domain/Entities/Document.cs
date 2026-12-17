@@ -12,6 +12,10 @@ public class Document : BaseEntity, ITenantScoped
     /// <summary>Mã bản ghi ở hệ thống gốc; unique cùng ConnectorId.</summary>
     public string? ExternalId { get; set; }
 
+    /// <summary>Thư mục chứa tài liệu; null = chưa phân loại. Quyền của thư mục (và các thư mục cha) kế thừa xuống tài liệu.</summary>
+    public long? FolderId { get; set; }
+    public Folder? Folder { get; set; }
+
     public required string Title { get; set; }
 
     /// <summary>SHA-256 (hex, 64 ký tự) của nội dung file, dùng chống trùng.</summary>

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { DocTreePage } from '../doc-tree/doc-tree';
+import { LibraryPage } from '../library/library';
 import { DocumentDetail, DocumentListItem, DocumentStatus, DocumentVersion, TrashList } from '../../core/models';
 
 const STATUS_LABEL: Record<number, string> = { 0: 'Chờ xử lý', 1: 'Đang xử lý', 2: 'Hoàn tất', 3: 'Lỗi' };
@@ -11,23 +12,26 @@ const STATUS_SEVERITY: Record<number, 'secondary' | 'info' | 'success' | 'danger
 
 @Component({
   selector: 'app-documents',
-  imports: [FormsModule, DatePipe, DecimalPipe, DocTreePage],
+  imports: [FormsModule, DatePipe, DecimalPipe, DocTreePage, LibraryPage],
   template: `
     <div class="page">
       <div class="page-head"><h1>Tài liệu</h1><p class="muted">Tài liệu theo phòng ban; bạn chỉ thấy phần mình có quyền xem.</p></div>
 
-      @if (canApprove()) {
-        <div class="seg" role="tablist">
-          <button type="button" role="tab" [class.on]="view() === 'tree'" [attr.aria-selected]="view() === 'tree'" (click)="setView('tree')"><i class="pi pi-sitemap"></i> Theo phòng ban</button>
-          @if (isAdmin()) {
-            <button type="button" role="tab" [class.on]="view() === 'table'" [attr.aria-selected]="view() === 'table'" (click)="setView('table')"><i class="pi pi-cog"></i> Quản lý</button>
-          }
+      <div class="seg" role="tablist">
+        <button type="button" role="tab" [class.on]="view() === 'tree'" [attr.aria-selected]="view() === 'tree'" (click)="setView('tree')"><i class="pi pi-sitemap"></i> Theo phòng ban</button>
+        <button type="button" role="tab" [class.on]="view() === 'library'" [attr.aria-selected]="view() === 'library'" (click)="setView('library')"><i class="pi pi-folder"></i> Kho tài liệu</button>
+        @if (isAdmin()) {
+          <button type="button" role="tab" [class.on]="view() === 'table'" [attr.aria-selected]="view() === 'table'" (click)="setView('table')"><i class="pi pi-cog"></i> Quản lý</button>
+        }
+        @if (canApprove()) {
           <button type="button" role="tab" [class.on]="view() === 'trash'" [attr.aria-selected]="view() === 'trash'" (click)="setView('trash')"><i class="pi pi-trash"></i> Thùng rác</button>
-        </div>
-      }
+        }
+      </div>
 
       @if (view() === 'tree') {
         <app-doc-tree />
+      } @else if (view() === 'library') {
+        <app-library />
       } @else if (view() === 'trash') {
         @if (message()) { <p class="ok">{{ message() }}</p> }
         @if (error()) { <p class="error">{{ error() }}</p> }
@@ -83,6 +87,8 @@ const STATUS_SEVERITY: Record<number, 'secondary' | 'info' | 'success' | 'danger
           <input type="file" #file accept=".pdf,.docx,.xlsx,.txt,.png,.jpg,.jpeg,.tif,.tiff" (change)="picked.set(file.files?.[0] ?? null)" />
           <input class="grow" placeholder="Quyền xem (ví dụ group:ke-toan, user:nam) — bỏ trống = không ai xem được"
                  [ngModel]="acl()" (ngModelChange)="acl.set($event)" />
+          <input class="grow" placeholder="Kho/Thư mục (ví dụ Kinh doanh/Hợp đồng/2026) — bỏ trống = chưa phân loại"
+                 [ngModel]="path()" (ngModelChange)="path.set($event)" />
           <button type="button" class="btn" [disabled]="!picked() || uploading()" [class.loading]="uploading()" (click)="upload(file)">Tải lên</button>
         </div>
         @if (message()) { <p class="ok">{{ message() }}</p> }
@@ -175,7 +181,7 @@ export class DocumentsPage implements OnInit {
   private static readonly PageSize = 20;
 
   /** Mặc định ai cũng xem cây; quản trị viên có thêm chế độ quản lý (bảng + tải lên). */
-  protected readonly view = signal<'tree' | 'table' | 'trash'>('tree');
+  protected readonly view = signal<'tree' | 'library' | 'table' | 'trash'>('tree');
   protected readonly trash = signal<TrashList>({ pending: [], trashed: [] });
   protected readonly versions = signal<DocumentVersion[]>([]);
   protected readonly versionsOf = signal<number | null>(null);
@@ -192,6 +198,7 @@ export class DocumentsPage implements OnInit {
 
   protected readonly picked = signal<File | null>(null);
   protected readonly acl = signal('');
+  protected readonly path = signal('');
   protected readonly uploading = signal(false);
   protected readonly message = signal('');
   protected readonly error = signal('');
@@ -200,7 +207,7 @@ export class DocumentsPage implements OnInit {
     // Cây tự tải dữ liệu; bảng quản lý chỉ tải khi quản trị viên chuyển sang.
   }
 
-  protected setView(v: 'tree' | 'table' | 'trash'): void {
+  protected setView(v: 'tree' | 'library' | 'table' | 'trash'): void {
     this.view.set(v);
     this.message.set('');
     this.error.set('');
@@ -250,7 +257,7 @@ export class DocumentsPage implements OnInit {
     this.error.set('');
     try {
       const principals = this.acl().split(',').map(p => p.trim()).filter(Boolean);
-      const r = await this.api.uploadDocument(file, principals);
+      const r = await this.api.uploadDocument(file, principals, undefined, this.path());
       this.message.set(r.alreadyExisted
         ? 'Tài liệu này đã có trong kho (cùng nội dung), không tạo bản mới.'
         : r.version > 1

@@ -10,4 +10,7 @@ public class UploadDocumentRequest
 
     /// <summary>Principal được xem tài liệu (<c>group:ke-toan</c>, lặp field <c>acl</c>); bỏ trống thì không ai xem được.</summary>
     public List<string>? Acl { get; set; }
+
+    /// <summary>Kho và thư mục chứa tài liệu, dạng <c>Kho/Thư mục/Thư mục con</c>; thiếu thì tự tạo. Bỏ trống thì giữ nguyên vị trí.</summary>
+    public string? Path { get; set; }
 }

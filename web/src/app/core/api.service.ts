@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
-  AskEvent, AuditPage, ChatSessionDetail, ChatSessionItem, Connector, ConnectorRun, ConnectorSyncResult, CreatedConnector, DocumentDetail, DocumentPage, DocumentTree,
+  AskEvent, AuditPage, DocumentAclEntry, LibraryTree, ChatSessionDetail, ChatSessionItem, Connector, ConnectorRun, ConnectorSyncResult, CreatedConnector, DocumentDetail, DocumentPage, DocumentTree,
   DocumentVersion, RelatedDocuments, SearchFilterValue, SearchResult, Tenant, TrashList, UploadResult, UserPrincipals, ConnectorType,
 } from './models';
 
@@ -142,9 +142,10 @@ export class ApiService {
     return firstValueFrom(this.http.post(`/api/documents/${id}/reprocess`, {}));
   }
 
-  uploadDocument(file: File, acl: string[], externalId?: string): Promise<UploadResult> {
+  uploadDocument(file: File, acl: string[], externalId?: string, path?: string): Promise<UploadResult> {
     const form = new FormData();
     form.append('file', file);
+    if (path?.trim()) form.append('path', path.trim());
     acl.forEach(a => form.append('acl', a));
     if (externalId?.trim()) form.append('externalId', externalId.trim());
     return firstValueFrom(this.http.post<UploadResult>('/api/documents', form));
@@ -198,6 +199,34 @@ export class ApiService {
 
   getDocumentTree(): Promise<DocumentTree> {
     return firstValueFrom(this.http.get<DocumentTree>('/api/documents/tree'));
+  }
+
+  getLibraryTree(): Promise<LibraryTree> {
+    return firstValueFrom(this.http.get<LibraryTree>('/api/folders/tree'));
+  }
+
+  createFolder(parentId: number | null, name: string): Promise<{ id: number }> {
+    return firstValueFrom(this.http.post<{ id: number }>('/api/folders', { parentId, name, kind: 0 }));
+  }
+
+  setFolderAcl(folderId: number, principals: string[], confirmEveryone: boolean): Promise<unknown> {
+    return firstValueFrom(this.http.put(`/api/folders/${folderId}/acl`, { principals, confirmEveryone }));
+  }
+
+  moveDocument(documentId: number, folderId: number | null): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/documents/${documentId}/move`, { folderId }));
+  }
+
+  getDocumentAcl(documentId: number): Promise<DocumentAclEntry[]> {
+    return firstValueFrom(this.http.get<DocumentAclEntry[]>(`/api/documents/${documentId}/acl`));
+  }
+
+  shareDocument(documentId: number, principals: string[], confirmEveryone: boolean): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/documents/${documentId}/shares`, { principals, confirmEveryone }));
+  }
+
+  unshareDocument(documentId: number, principals: string[]): Promise<unknown> {
+    return firstValueFrom(this.http.delete(`/api/documents/${documentId}/shares`, { body: { principals } }));
   }
 
   listTenants(): Promise<Tenant[]> {

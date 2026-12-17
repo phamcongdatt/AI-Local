@@ -23,6 +23,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<DocumentChunk> DocumentChunks => Set<DocumentChunk>();
     public DbSet<IngestJob> IngestJobs => Set<IngestJob>();
     public DbSet<DocumentAcl> DocumentAcls => Set<DocumentAcl>();
+    public DbSet<Folder> Folders => Set<Folder>();
+    public DbSet<FolderAcl> FolderAcls => Set<FolderAcl>();
     public DbSet<UserPrincipal> UserPrincipals => Set<UserPrincipal>();
     public DbSet<PrincipalEdge> PrincipalEdges => Set<PrincipalEdge>();
     public DbSet<PrincipalNode> PrincipalNodes => Set<PrincipalNode>();
@@ -90,6 +92,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             e.Property(x => x.TrashedBy).HasMaxLength(256);
             e.Property(x => x.TrashReason).HasMaxLength(500);
             e.HasOne(x => x.Connector).WithMany().HasForeignKey(x => x.ConnectorId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Folder).WithMany().HasForeignKey(x => x.FolderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.FolderId);
             // Chỉ phiên bản đang hiệu lực phải duy nhất theo ExternalId; các bản cũ cùng ExternalId được giữ lại.
             e.HasIndex(x => new { x.ConnectorId, x.ExternalId }).IsUnique()
                 .HasFilter("[ExternalId] IS NOT NULL AND [IsCurrent] = 1");
@@ -115,6 +119,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             e.HasIndex(x => new { x.DocumentId, x.Principal }).IsUnique();
             e.HasIndex(x => x.Principal);
             e.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        b.Entity<Folder>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.ParentId, x.Name }).IsUnique();
+            e.HasQueryFilter(x => !x.IsDeleted && (IsSystemScope || x.TenantId == CurrentTenantId));
+        });
+
+        b.Entity<FolderAcl>(e =>
+        {
+            e.Property(x => x.Principal).HasMaxLength(256);
+            e.HasOne(x => x.Folder).WithMany(f => f.Acls).HasForeignKey(x => x.FolderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.FolderId, x.Principal }).IsUnique();
+            e.HasQueryFilter(x => !x.IsDeleted && (IsSystemScope || x.TenantId == CurrentTenantId));
         });
 
         b.Entity<UserPrincipal>(e =>

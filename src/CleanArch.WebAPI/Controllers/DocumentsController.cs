@@ -4,6 +4,7 @@ using CleanArch.Application.UseCases.Documents.Commands;
 using CleanArch.Application.UseCases.Documents.DTOs;
 using CleanArch.Application.UseCases.Documents.Queries;
 using CleanArch.Application.UseCases.Documents.Trash;
+using CleanArch.Application.UseCases.Folders;
 using CleanArch.Domain.Entities;
 using CleanArch.WebAPI.Models.Requests.Documents;
 using CleanArch.WebAPI.Security;
@@ -55,7 +56,7 @@ public class DocumentsController(ISender sender, IPrincipalResolver principals, 
     public async Task<IActionResult> Upload([FromForm] UploadDocumentRequest req, CancellationToken ct)
     {
         await using var stream = req.File.OpenReadStream();
-        var r = await sender.Send(new UploadDocumentCommand(req.File.FileName, stream, req.Title, ExternalId: req.ExternalId, Acl: req.Acl), ct);
+        var r = await sender.Send(new UploadDocumentCommand(req.File.FileName, stream, req.Title, ExternalId: req.ExternalId, Acl: req.Acl, Path: req.Path), ct);
         if (!r.IsSuccess) return BadRequest(new { error = r.Error });
 
         var caller = await principals.ResolveAsync(ct);
@@ -119,6 +120,52 @@ public class DocumentsController(ISender sender, IPrincipalResolver principals, 
         var caller = await principals.ResolveAsync(ct);
         return await Audited(await sender.Send(new RestoreDocumentCommand(id, TrashPolicy.CanApprove(caller)), ct),
             AuditActions.DocumentRestore, id, ct);
+    }
+
+    public record MoveRequest(long? FolderId);
+
+    public record ShareRequest(List<string> Principals, bool ConfirmEveryone = false);
+
+    /// <summary>Chuyển tài liệu sang thư mục khác (null = chưa phân loại); quyền kế thừa đổi theo.</summary>
+    [HttpPost("{id:long}/move")]
+    [Authorize(Policy = AuthPolicies.Admin)]
+    public async Task<IActionResult> Move(long id, [FromBody] MoveRequest req, CancellationToken ct)
+    {
+        var r = await sender.Send(new MoveDocumentCommand(id, req.FolderId), ct);
+        if (!r.IsSuccess) return this.Fail(r.Error);
+
+        var caller = await principals.ResolveAsync(ct);
+        await audit.RecordAsync(caller.UserKey, AuditActions.DocumentMove, $"folder {req.FolderId?.ToString() ?? "(chưa phân loại)"}", [], [id], ct);
+        return NoContent();
+    }
+
+    /// <summary>Ai đang xem được tài liệu và vì lý do nào (thủ công, connector, chia sẻ, thư mục).</summary>
+    [HttpGet("{id:long}/acl")]
+    [Authorize(Policy = AuthPolicies.Admin)]
+    public async Task<IActionResult> Acl(long id, CancellationToken ct)
+    {
+        var r = await sender.Send(new GetDocumentAclQuery(id), ct);
+        return r.IsSuccess ? Ok(r.Value) : this.Fail(r.Error);
+    }
+
+    /// <summary>Chia sẻ quyền xem cho người/phòng khác (không công khai). Gán <c>all:tenant</c> phải kèm <c>confirmEveryone = true</c>.</summary>
+    [HttpPost("{id:long}/shares")]
+    [Authorize(Policy = AuthPolicies.Admin)]
+    public Task<IActionResult> Share(long id, [FromBody] ShareRequest req, CancellationToken ct) => ShareAsync(id, req, revoke: false, ct);
+
+    [HttpDelete("{id:long}/shares")]
+    [Authorize(Policy = AuthPolicies.Admin)]
+    public Task<IActionResult> Unshare(long id, [FromBody] ShareRequest req, CancellationToken ct) => ShareAsync(id, req, revoke: true, ct);
+
+    private async Task<IActionResult> ShareAsync(long id, ShareRequest req, bool revoke, CancellationToken ct)
+    {
+        var r = await sender.Send(new ShareDocumentCommand(req.Principals ?? [], DocumentId: id, Revoke: revoke, ConfirmEveryone: req.ConfirmEveryone), ct);
+        if (!r.IsSuccess) return this.Fail(r.Error);
+
+        var caller = await principals.ResolveAsync(ct);
+        await audit.RecordAsync(caller.UserKey, revoke ? AuditActions.DocumentUnshare : AuditActions.DocumentShare,
+            string.Join(", ", req.Principals ?? []), [], [id], ct);
+        return Ok(r.Value);
     }
 
     /// <summary>Xử lý lại tài liệu đang ở trạng thái Lỗi.</summary>

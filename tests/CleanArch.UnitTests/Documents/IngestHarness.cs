@@ -41,6 +41,8 @@ public sealed class IngestHarness : IDisposable
     public EfRepository<Connector> Connectors { get; }
     public EfRepository<DocumentAcl> Acls { get; }
     public EfRepository<ConnectorRun> Runs { get; }
+    public EfRepository<Folder> FolderRepo => new(_ctx);
+    public EfRepository<FolderAcl> FolderAcls => new(_ctx);
     public UnitOfWork Uow { get; }
     public DocumentTrashStore Trash { get; }
     public InMemoryFileStore Files { get; } = new();
@@ -50,7 +52,10 @@ public sealed class IngestHarness : IDisposable
     public FakeOcrService Ocr { get; } = new();
     public FakeExtractor Extractor { get; set; }
 
-    public UploadDocumentCommandHandler Upload() => new(Documents, Jobs, Connectors, Acls, Files, Uow, Signal);
+    public CleanArch.Application.UseCases.Folders.FolderService Folders() => new(
+        new EfRepository<Folder>(_ctx), new EfRepository<FolderAcl>(_ctx), Documents, Acls, Uow);
+
+    public UploadDocumentCommandHandler Upload() => new(Documents, Jobs, Connectors, Acls, Folders(), Files, Uow, Signal);
     public ClaimNextIngestJobCommandHandler Claim() => new(Jobs, Documents, Uow, Clock);
     public RecoverStaleIngestJobsCommandHandler Recover() => new(Jobs, Documents, Uow, Clock);
 

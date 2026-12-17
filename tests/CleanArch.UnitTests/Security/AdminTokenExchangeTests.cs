@@ -100,15 +100,11 @@ public sealed class AdminTokenExchangeTests : IDisposable
     }
 
     [Fact]
-    public async Task DocApproverOnly_GetsNonAdminJwt()
+    public async Task DocApproverOnly_IsForbidden_BecauseOnlyAdminApproves()
     {
         var r = await Controller(Opts(KeyId), KeyId, "binh", "user:binh", "role:doc-approver").Exchange(default);
 
-        var body = Assert.IsType<OkObjectResult>(r).Value!;
-        var token = (string)body.GetType().GetProperty("token")!.GetValue(body)!;
-        var jwt = new JsonWebTokenHandler().ReadJsonWebToken(token);
-        Assert.DoesNotContain(jwt.Claims, c => c.Type == "role");
-        Assert.Contains(jwt.Claims, c => c is { Type: KvClaims.Principal, Value: "role:doc-approver" });
+        Assert.Equal(403, Assert.IsType<ObjectResult>(r).StatusCode);
     }
 
     [Fact]

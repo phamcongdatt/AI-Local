@@ -1,6 +1,7 @@
 using CleanArch.Application.Common;
 using CleanArch.Application.Interfaces;
 using CleanArch.Application.UseCases.Documents.DTOs;
+using CleanArch.Application.UseCases.Folders;
 using CleanArch.Domain.Common;
 using CleanArch.Domain.Entities;
 using FluentValidation;
@@ -10,13 +11,15 @@ namespace CleanArch.Application.UseCases.Documents.Commands;
 
 /// <param name="Content">Nội dung file; handler đọc hết rồi không giữ stream.</param>
 /// <param name="ConnectorId">null = connector Manual của tenant hiện hành.</param>
+/// <param name="Path">Kho/thư mục chứa tài liệu, dạng <c>Kho/Thư mục/Thư mục con</c>; tự tạo phần còn thiếu. null = giữ nguyên vị trí (tài liệu mới thì chưa phân loại).</param>
 public record UploadDocumentCommand(
     string FileName,
     Stream Content,
     string? Title = null,
     long? ConnectorId = null,
     string? ExternalId = null,
-    IReadOnlyList<string>? Acl = null) : IRequest<Result<UploadDocumentResultDto>>;
+    IReadOnlyList<string>? Acl = null,
+    string? Path = null) : IRequest<Result<UploadDocumentResultDto>>;
 
 public class UploadDocumentCommandValidator : AbstractValidator<UploadDocumentCommand>
 {
@@ -31,6 +34,10 @@ public class UploadDocumentCommandValidator : AbstractValidator<UploadDocumentCo
         RuleFor(x => x.Content).NotNull();
         RuleFor(x => x.Title).MaximumLength(500);
         RuleFor(x => x.ExternalId).MaximumLength(MaxExternalIdLength);
+        RuleFor(x => x.Path).Custom((path, context) =>
+        {
+            if (!FolderPath.TryParse(path, out _, out var error)) context.AddFailure(nameof(UploadDocumentCommand.Path), error!);
+        });
         RuleFor(x => x.Acl!.Count).LessThanOrEqualTo(MaxAclEntries).When(x => x.Acl is not null);
         RuleForEach(x => x.Acl).Must(PrincipalNormalizer.IsValid)
             .WithMessage("Principal phải có dạng loại:giá-trị (loại là chữ thường, ví dụ user, group, role, department).");
@@ -42,6 +49,7 @@ public class UploadDocumentCommandHandler(
     IRepository<IngestJob> jobs,
     IRepository<Connector> connectors,
     IRepository<DocumentAcl> acls,
+    FolderService folderService,
     IFileStore files,
     IUnitOfWork uow,
     IIngestSignal signal) : IRequestHandler<UploadDocumentCommand, Result<UploadDocumentResultDto>>
@@ -59,6 +67,9 @@ public class UploadDocumentCommandHandler(
         // null = không đụng tới ACL hiện có; danh sách (kể cả rỗng) = thay toàn bộ ACL thủ công của tài liệu.
         var acl = request.Acl is null ? null : PrincipalNormalizer.NormalizeAll(request.Acl);
 
+        if (!FolderPath.TryParse(request.Path, out var segments, out var pathError))
+            return Result<UploadDocumentResultDto>.Failure(pathError!);
+
         var stored = await files.SaveAsync(request.Content, ct);
         if (stored.Size == 0)
             return Result<UploadDocumentResultDto>.Failure("File rỗng.");
@@ -66,10 +77,11 @@ public class UploadDocumentCommandHandler(
         // Cùng nguồn + cùng nội dung với một phiên bản đang hiệu lực → không tạo bản mới (idempotent).
         var existing = await documents.FirstOrDefaultAsync(
             d => d.ConnectorId == connectorId && d.ContentHash == stored.Hash && d.IsCurrent,
-            d => new { d.Id, d.Status, d.Version }, ct);
+            d => new { d.Id, d.Status, d.Version, d.FolderId }, ct);
         if (existing is not null)
         {
             if (acl is not null) await ReplaceManualAclAsync(existing.Id, acl, ct);
+            if (segments.Count > 0) await MoveToPathAsync(existing.Id, existing.FolderId, source.TenantId, segments, ct);
 
             if (existing.Status != DocumentStatus.Failed)
                 return Result<UploadDocumentResultDto>.Success(
@@ -108,14 +120,41 @@ public class UploadDocumentCommandHandler(
             d => (long?)d.Id, ct);
         var previous = previousId is { } id ? await documents.GetByIdAsync(id, ct) : null;
 
+        // Có path thì theo path; không có thì bản mới ở lại thư mục của bản cũ.
+        document.FolderId = previous?.FolderId;
+        if (segments.Count > 0)
+        {
+            var folder = await folderService.EnsurePathAsync(source.TenantId, segments, ct);
+            if (!folder.IsSuccess) return Result<UploadDocumentResultDto>.Failure(folder.Error!);
+            document.FolderId = folder.Value;
+        }
+
         if (previous is null)
             await AddNewDocumentAsync(document, ct);
         else
             await AddNewVersionAsync(previous, document, ct);
 
+        // Bản mới giữ quyền đã chia sẻ và nhận quyền kế thừa từ thư mục chứa nó.
+        if (previous is not null) await folderService.CarryOverSharesAsync(previous.Id, document.Id, ct);
+        if (document.FolderId is not null) await folderService.RefreshDocumentsAsync(source.TenantId, [document.Id], ct);
+
         signal.Notify();
         return Result<UploadDocumentResultDto>.Success(
             new UploadDocumentResultDto(document.Id, document.Status, AlreadyExisted: false, document.Version));
+    }
+
+    /// <summary>Tải lại đúng nội dung đã có nhưng kèm path khác: chuyển tài liệu sang thư mục đó.</summary>
+    private async Task MoveToPathAsync(long documentId, long? currentFolderId, long tenantId, IReadOnlyList<string> segments, CancellationToken ct)
+    {
+        var folder = await folderService.EnsurePathAsync(tenantId, segments, ct);
+        if (!folder.IsSuccess || folder.Value == currentFolderId) return;
+
+        var current = await documents.GetByIdAsync(documentId, ct);
+        if (current is null) return;
+        current.FolderId = folder.Value;
+        documents.Update(current);
+        await uow.SaveChangesAsync(ct);
+        await folderService.RefreshDocumentsAsync(tenantId, [documentId], ct);
     }
 
     private static string VersionKey(string fileName)
@@ -127,7 +166,9 @@ public class UploadDocumentCommandHandler(
     private Task ReplaceManualAclAsync(long documentId, IReadOnlyList<string> principals, CancellationToken ct) =>
         uow.ExecuteInTransactionAsync(async token =>
         {
-            await acls.DeleteWhereAsync(a => a.DocumentId == documentId && a.Source == AclSource.Manual, token);
+            // Quyền thủ công được ưu tiên: dòng trùng principal từ nguồn khác (kế thừa, chia sẻ, connector) nhường chỗ để không vướng index duy nhất.
+            await acls.DeleteWhereAsync(a => a.DocumentId == documentId
+                && (a.Source == AclSource.Manual || principals.Contains(a.Principal)), token);
             await acls.AddRangeAsync(principals.Select(p =>
                 new DocumentAcl { DocumentId = documentId, Principal = p, Source = AclSource.Manual }), token);
             await uow.SaveChangesAsync(token);

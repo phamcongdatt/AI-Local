@@ -84,3 +84,10 @@ export interface ChatSessionDetail { id: number; title: string; messages: ChatMe
 export interface DocumentTreeNode { principal: string; name: string; parentPrincipal: string | null; }
 export interface DocumentTreeItem { id: number; title: string; status: number; version: number; departments: string[]; }
 export interface DocumentTree { nodes: DocumentTreeNode[]; documents: DocumentTreeItem[]; truncated: boolean; }
+
+/** Kho = thư mục gốc (parentId null). acl chỉ có với quản trị. */
+export interface LibraryFolder { id: number; parentId: number | null; name: string; kind: number; acl: string[]; }
+export interface LibraryDocument { id: number; title: string; status: number; version: number; folderId: number | null; }
+export interface LibraryTree { folders: LibraryFolder[]; documents: LibraryDocument[]; truncated: boolean; }
+/** source: 0 thủ công, 1 connector, 2 chia sẻ, 3 kế thừa từ thư mục. */
+export interface DocumentAclEntry { principal: string; source: number; }

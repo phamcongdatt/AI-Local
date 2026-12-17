@@ -7,11 +7,8 @@ public static class TrashPolicy
     /// <summary>Số ngày tài liệu nằm trong thùng rác trước khi bị xoá vĩnh viễn nếu không ai khôi phục.</summary>
     public const int RetentionDays = 30;
 
-    /// <summary>Principal của người có quyền duyệt xoá, xem thùng rác và khôi phục (ngoài quản trị viên).</summary>
-    public const string ApproverPrincipal = "role:doc-approver";
-
-    public static bool CanApprove(CallerIdentity caller) =>
-        caller.IsAdmin || caller.Principals.Contains(ApproverPrincipal, StringComparer.OrdinalIgnoreCase);
+    /// <summary>Chỉ quản trị viên của tenant duyệt xoá, xem thùng rác và khôi phục trên giao diện Vault.</summary>
+    public static bool CanApprove(CallerIdentity caller) => caller.IsAdmin;
 }
 
 public static class TrashErrors

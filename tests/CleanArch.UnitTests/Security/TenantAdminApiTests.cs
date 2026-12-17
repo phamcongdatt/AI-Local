@@ -171,40 +171,56 @@ public sealed class TenantAdminApiTests : IDisposable
         Assert.Single(edges!.Cast<object>());
     }
 
-    [Fact]
-    public async Task Trash_RequestThenApprove_NeedsAnotherUserWithApproverPrincipal()
+    /// <summary>Đưa tài liệu vào thùng rác như khi connector xoá (không qua API external, vì API external không có xoá hay duyệt).</summary>
+    private async Task TrashDocAsync(long id)
     {
-        // an (không phải người duyệt) đề nghị xoá, ghi nhật ký kèm nguồn api:keyId.
-        var (an, _, _) = Build(Opts(KeyId), TenantA, "an", "user:an");
-        Assert.Equal(204, StatusOf(await an.RequestTrash(_docA, new(" lỗi thời "), default)));
-
-        // Chính người đề nghị, dù khai role:doc-approver, không tự duyệt được (luồng 2 người).
-        var (selfApprover, _, _) = Build(Opts(KeyId), TenantA, "an", "user:an", "role:doc-approver");
-        Assert.NotEqual(204, StatusOf(await selfApprover.ApproveTrash(_docA, default)));
-
-        // Người khác nhưng không khai role:doc-approver: bị từ chối.
-        var (plain, _, _) = Build(Opts(KeyId), TenantA, "binh", "user:binh");
-        Assert.Equal(403, StatusOf(await plain.ApproveTrash(_docA, default)));
-        Assert.Equal(403, StatusOf(await plain.Trash(default)));
-
-        // Người khác có role:doc-approver: duyệt được, tài liệu vào thùng rác.
-        var (binh, _, _) = Build(Opts(KeyId), TenantA, "binh", "user:binh", "role:doc-approver");
-        Assert.Equal(204, StatusOf(await binh.ApproveTrash(_docA, default)));
-        var doc = await _db.New().Documents.IgnoreQueryFilters().AsNoTracking().SingleAsync(d => d.Id == _docA);
-        Assert.True(doc.IsDeleted);
-
-        var logs = await _db.New().AuditLogs.IgnoreQueryFilters().AsNoTracking().Where(l => l.TenantId == TenantA && l.Action.StartsWith("document.trash")).ToListAsync();
-        Assert.All(logs, l => Assert.Equal($"api:{KeyId}", l.Query));
-        Assert.Contains(logs, l => l.Action == AuditActions.DocumentTrashApprove && l.UserKey == "binh");
+        var db = _db.New(new FakeTenantContext(TenantA));
+        var docs = new EfRepository<Document>(db);
+        var d = await docs.GetByIdAsync(id, default);
+        d!.IsCurrent = false;
+        d.TrashedBy = "connector:1";
+        d.TrashedAt = DateTime.UtcNow;
+        d.PurgeAt = DateTime.UtcNow.AddDays(30);
+        docs.Remove(d);
+        await new UnitOfWork(db).SaveChangesAsync(default);
     }
 
     [Fact]
-    public async Task Approve_DocumentOfOtherTenant_IsNotFound_AndUntouched()
+    public async Task Trash_ListAndRestore_WorkForEnabledKey_AndAreAudited()
     {
-        var (binh, _, _) = Build(Opts(KeyId), TenantA, "binh", "user:binh", "role:doc-approver");
+        await TrashDocAsync(_docA);
+        var (c, _, _) = Build(Opts(KeyId), TenantA, "an", "user:an");
 
-        Assert.Equal(404, StatusOf(await binh.ApproveTrash(_docB, default)));
-        Assert.Equal(404, StatusOf(await binh.Restore(_docB, default)));
+        var list = Assert.IsType<OkObjectResult>(await c.Trash(default)).Value!;
+        var trashed = ((System.Collections.IEnumerable)list.GetType().GetProperty("Trashed")!.GetValue(list)!).Cast<object>().ToList();
+        Assert.Single(trashed);
+
+        Assert.Equal(204, StatusOf(await c.Restore(_docA, default)));
+        var doc = await _db.New().Documents.IgnoreQueryFilters().AsNoTracking().SingleAsync(d => d.Id == _docA);
+        Assert.False(doc.IsDeleted);
+        Assert.True(doc.IsCurrent);
+
+        var log = await _db.New().AuditLogs.IgnoreQueryFilters().AsNoTracking().SingleAsync(l => l.Action == AuditActions.DocumentRestore);
+        Assert.Equal($"api:{KeyId}", log.Query);
+        Assert.Equal("an", log.UserKey);
+    }
+
+    [Fact]
+    public void ExternalApi_HasNoRequestApproveOrRejectEndpoints()
+    {
+        var names = typeof(TenantAdminApiController).GetMethods().Select(m => m.Name).ToList();
+
+        Assert.DoesNotContain("RequestTrash", names);
+        Assert.DoesNotContain("ApproveTrash", names);
+        Assert.DoesNotContain("RejectTrash", names);
+    }
+
+    [Fact]
+    public async Task Restore_DocumentOfOtherTenant_IsNotFound_AndUntouched()
+    {
+        var (c, _, _) = Build(Opts(KeyId), TenantA, "an", "user:an");
+
+        Assert.Equal(404, StatusOf(await c.Restore(_docB, default)));
         Assert.False((await _db.New().Documents.IgnoreQueryFilters().AsNoTracking().SingleAsync(d => d.Id == _docB)).IsDeleted);
     }
 

@@ -4,6 +4,7 @@ using CleanArch.Application.UseCases.Audit;
 using CleanArch.Application.UseCases.Documents.Commands;
 using CleanArch.Application.UseCases.Documents.Queries;
 using CleanArch.Application.UseCases.Documents.Trash;
+using CleanArch.Application.UseCases.Folders;
 using CleanArch.Domain.Entities;
 using CleanArch.WebAPI.Security;
 using MediatR;
@@ -17,8 +18,8 @@ namespace CleanArch.WebAPI.Controllers;
 /// <summary>
 /// API quản lý dữ liệu của tenant cho máy chủ của hệ thống ngoài (chữ ký HMAC), để họ tự dựng giao diện quản lý thay vì dùng giao diện Vault.
 /// Mặc định tắt: keyId phải được liệt kê ở <see cref="SignedIdentityOptions.TenantApiKeys"/>. Tenant do keyId đã xác thực quyết định.
-/// Không có xoá vĩnh viễn: việc đó chỉ do giao diện Vault hoặc tự động hết hạn thùng rác. Duyệt/khôi phục thùng rác đòi chữ ký khai
-/// <see cref="TrashPolicy.ApproverPrincipal"/> và vẫn bắt người duyệt khác người yêu cầu.
+/// Không có xoá vĩnh viễn (chỉ tự động hết hạn thùng rác) và không có duyệt xoá (chỉ admin trên giao diện Vault); hệ thống ngoài xoá tài liệu
+/// qua API connector, khôi phục qua đây.
 /// </summary>
 [ApiController]
 [Route("api/external")]
@@ -27,8 +28,6 @@ public class TenantAdminApiController(ISender sender, IPrincipalResolver princip
     : ControllerBase, IAsyncActionFilter
 {
     public const string Denied = "Khoá này không được dùng API quản lý tenant.";
-
-    public record TrashRequestBody(string? Reason);
 
     async Task IAsyncActionFilter.OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
@@ -80,34 +79,50 @@ public class TenantAdminApiController(ISender sender, IPrincipalResolver princip
     public async Task<IActionResult> Reprocess(long id, CancellationToken ct) =>
         await Audited(await sender.Send(new ReprocessDocumentCommand(id), ct), AuditActions.DocumentReprocess, id, ct);
 
-    [HttpPost("documents/{id:long}/trash-request")]
-    public async Task<IActionResult> RequestTrash(long id, [FromBody] TrashRequestBody req, CancellationToken ct)
-    {
-        var caller = await principals.ResolveAsync(ct);
-        return await Audited(await sender.Send(new RequestDocumentTrashCommand(id, req.Reason ?? "", caller.UserKey), ct),
-            AuditActions.DocumentTrashRequest, id, ct);
-    }
-
-    [HttpPost("documents/{id:long}/trash-approve")]
-    public Task<IActionResult> ApproveTrash(long id, CancellationToken ct) => Decide(id, approve: true, AuditActions.DocumentTrashApprove, ct);
-
-    [HttpPost("documents/{id:long}/trash-reject")]
-    public Task<IActionResult> RejectTrash(long id, CancellationToken ct) => Decide(id, approve: false, AuditActions.DocumentTrashReject, ct);
-
+    /// <summary>Thùng rác (tài liệu do hệ thống ngoài xoá nằm đây 30 ngày). Khoá đã bật được xem; không có yêu cầu duyệt nào ở đường này.</summary>
     [HttpGet("trash")]
     public async Task<IActionResult> Trash(CancellationToken ct)
     {
-        var caller = await principals.ResolveAsync(ct);
-        var r = await sender.Send(new ListTrashQuery(TrashPolicy.CanApprove(caller)), ct);
-        return r.IsSuccess ? Ok(r.Value) : StatusCode(StatusCodes.Status403Forbidden, new { error = r.Error });
+        var r = await sender.Send(new ListTrashQuery(CanApprove: true), ct);
+        return Ok(r.Value);
     }
 
+    /// <summary>Khôi phục chỉ là hoàn tác việc xoá nên khoá đã bật được làm; xoá vĩnh viễn thì không có API nào.</summary>
     [HttpPost("documents/{id:long}/restore")]
-    public async Task<IActionResult> Restore(long id, CancellationToken ct)
+    public async Task<IActionResult> Restore(long id, CancellationToken ct) =>
+        await Audited(await sender.Send(new RestoreDocumentCommand(id, CanApprove: true), ct), AuditActions.DocumentRestore, id, ct);
+
+    /// <summary>Cây Kho → Thư mục → Tài liệu, đầy đủ cho tenant (không lọc theo người).</summary>
+    [HttpGet("library/tree")]
+    public async Task<IActionResult> LibraryTree(CancellationToken ct) =>
+        Ok((await sender.Send(new GetLibraryTreeQuery([], IsAdmin: true), ct)).Value);
+
+    /// <summary>Ai đang xem được tài liệu và vì lý do nào.</summary>
+    [HttpGet("documents/{id:long}/acl")]
+    public async Task<IActionResult> DocumentAcl(long id, CancellationToken ct)
     {
+        var r = await sender.Send(new GetDocumentAclQuery(id), ct);
+        return r.IsSuccess ? Ok(r.Value) : this.Fail(r.Error);
+    }
+
+    public record ShareBody(List<string> Principals, bool ConfirmEveryone = false);
+
+    /// <summary>Chia sẻ thêm quyền xem tài liệu cho người/phòng khác (không công khai); ai được bấm do hệ thống ngoài quyết.</summary>
+    [HttpPost("documents/{id:long}/shares")]
+    public Task<IActionResult> Share(long id, [FromBody] ShareBody body, CancellationToken ct) => ShareAsync(id, body, revoke: false, ct);
+
+    [HttpDelete("documents/{id:long}/shares")]
+    public Task<IActionResult> Unshare(long id, [FromBody] ShareBody body, CancellationToken ct) => ShareAsync(id, body, revoke: true, ct);
+
+    private async Task<IActionResult> ShareAsync(long id, ShareBody body, bool revoke, CancellationToken ct)
+    {
+        var r = await sender.Send(new ShareDocumentCommand(body.Principals ?? [], DocumentId: id, Revoke: revoke, ConfirmEveryone: body.ConfirmEveryone), ct);
+        if (!r.IsSuccess) return this.Fail(r.Error);
+
         var caller = await principals.ResolveAsync(ct);
-        return await Audited(await sender.Send(new RestoreDocumentCommand(id, TrashPolicy.CanApprove(caller)), ct),
-            AuditActions.DocumentRestore, id, ct);
+        await audit.RecordAsync(caller.UserKey, revoke ? AuditActions.DocumentUnshare : AuditActions.DocumentShare,
+            $"api:{KeyId} {string.Join(", ", body.Principals ?? [])}", [], [id], ct);
+        return Ok(r.Value);
     }
 
     [HttpGet("principal-edges")]
@@ -121,13 +136,6 @@ public class TenantAdminApiController(ISender sender, IPrincipalResolver princip
     {
         var r = await sender.Send(new ListAuditLogsQuery(userKey, action, from, to, page, pageSize), ct);
         return r.IsSuccess ? Ok(r.Value) : BadRequest(new { error = r.Error });
-    }
-
-    private async Task<IActionResult> Decide(long id, bool approve, string action, CancellationToken ct)
-    {
-        var caller = await principals.ResolveAsync(ct);
-        return await Audited(await sender.Send(new DecideDocumentTrashCommand(id, approve, caller.UserKey, TrashPolicy.CanApprove(caller)), ct),
-            action, id, ct);
     }
 
     /// <summary>Ghi nhật ký kèm nguồn gọi (keyId) để phân biệt với thao tác trên giao diện Vault.</summary>

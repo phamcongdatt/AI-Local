@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CleanArch.UnitTests.Security;
 
-/// <summary>Connector chỉ được đề nghị xoá tài liệu của chính nó (theo externalId); không tự duyệt, không chạm tenant khác.</summary>
+/// <summary>Connector xoá tài liệu của chính nó (theo externalId) vào thùng rác ngay; không xoá vĩnh viễn, không chạm connector hay tenant khác.</summary>
 public sealed class ConnectorTrashRequestTests : IDisposable
 {
     private const long TenantA = 10, TenantB = 20;
@@ -40,94 +40,120 @@ public sealed class ConnectorTrashRequestTests : IDisposable
         return d.Id;
     }
 
-    /// <summary>Gửi lại đúng command nội bộ như handler thật: ISender thật cho RequestDocumentTrashCommand.</summary>
-    private sealed class DirectSender(RequestDocumentTrashCommandHandler inner) : ISender
+    /// <summary>Chuyển đúng command nội bộ tới handler thật như khi chạy MediatR.</summary>
+    private sealed class DirectSender(RequestDocumentTrashCommandHandler request, DecideDocumentTrashCommandHandler decide) : ISender
     {
-        public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken ct = default) =>
-            request is RequestDocumentTrashCommand c ? (Task<TResponse>)(object)inner.Handle(c, ct) : throw new NotSupportedException();
-        public Task Send<TRequest>(TRequest request, CancellationToken ct = default) where TRequest : IRequest => throw new NotSupportedException();
-        public Task<object?> Send(object request, CancellationToken ct = default) => throw new NotSupportedException();
-        public IAsyncEnumerable<TResponse> CreateStream<TResponse>(IStreamRequest<TResponse> request, CancellationToken ct = default) => throw new NotSupportedException();
-        public IAsyncEnumerable<object?> CreateStream(object request, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<TResponse> Send<TResponse>(IRequest<TResponse> r, CancellationToken ct = default) => r switch
+        {
+            RequestDocumentTrashCommand c => (Task<TResponse>)(object)request.Handle(c, ct),
+            DecideDocumentTrashCommand c => (Task<TResponse>)(object)decide.Handle(c, ct),
+            _ => throw new NotSupportedException()
+        };
+        public Task Send<TRequest>(TRequest r, CancellationToken ct = default) where TRequest : IRequest => throw new NotSupportedException();
+        public Task<object?> Send(object r, CancellationToken ct = default) => throw new NotSupportedException();
+        public IAsyncEnumerable<TResponse> CreateStream<TResponse>(IStreamRequest<TResponse> r, CancellationToken ct = default) => throw new NotSupportedException();
+        public IAsyncEnumerable<object?> CreateStream(object r, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
-    private RequestDocumentTrashByExternalIdCommandHandler HandlerAs(long tenantId)
+    private TrashDocumentByExternalIdCommandHandler HandlerAs(long tenantId)
     {
         var db = _db.New(new FakeTenantContext(tenantId));
         var docs = new EfRepository<Document>(db);
-        return new(docs, new DirectSender(new RequestDocumentTrashCommandHandler(docs, new UnitOfWork(db), TimeProvider.System)));
+        var uow = new UnitOfWork(db);
+        var sender = new DirectSender(
+            new RequestDocumentTrashCommandHandler(docs, uow, TimeProvider.System),
+            new DecideDocumentTrashCommandHandler(docs, new EfRepository<IngestJob>(db), uow, TimeProvider.System));
+        return new(docs, sender);
     }
 
     private async Task<Document> Raw(long id) => await _db.New().Documents.IgnoreQueryFilters().AsNoTracking().SingleAsync(d => d.Id == id);
 
     [Fact]
-    public async Task Request_ByExternalId_MarksCurrentVersionPending_AsConnector_AndDoesNotDelete()
+    public async Task Trash_ByExternalId_PutsDocumentInTrashImmediately_AsConnector_For30Days()
     {
         var id = Add(_connA, TenantA, "hd-001");
 
-        var r = await HandlerAs(TenantA).Handle(new RequestDocumentTrashByExternalIdCommand(_connA, "hd-001", "Hết hiệu lực"), default);
+        var r = await HandlerAs(TenantA).Handle(new TrashDocumentByExternalIdCommand(_connA, "hd-001", "Hết hiệu lực"), default);
 
         Assert.True(r.IsSuccess);
         Assert.Equal(id, r.Value);
         var doc = await Raw(id);
+        Assert.True(doc.IsDeleted);
+        Assert.False(doc.IsCurrent);
+        Assert.Equal($"connector:{_connA}", doc.TrashedBy);
         Assert.Equal($"connector:{_connA}", doc.TrashRequestedBy);
         Assert.Equal("Hết hiệu lực", doc.TrashReason);
-        Assert.False(doc.IsDeleted);
-        Assert.Null(doc.TrashedAt);
+        Assert.InRange(doc.PurgeAt!.Value, DateTime.UtcNow.AddDays(29), DateTime.UtcNow.AddDays(31));
     }
 
     [Fact]
-    public async Task Request_UnknownExternalId_IsNotFound()
+    public async Task Trash_UnknownExternalId_IsNotFound()
     {
-        var r = await HandlerAs(TenantA).Handle(new RequestDocumentTrashByExternalIdCommand(_connA, "khong-co", "lý do"), default);
+        var r = await HandlerAs(TenantA).Handle(new TrashDocumentByExternalIdCommand(_connA, "khong-co", "lý do"), default);
 
         Assert.Equal(TrashErrors.NotFound, r.Error);
     }
 
     [Fact]
-    public async Task Request_UsesCurrentVersion_NotOldOnes()
+    public async Task Trash_TakesAllVersionsOfTheChain()
     {
-        Add(_connA, TenantA, "hd-002", current: false);
+        var old = Add(_connA, TenantA, "hd-002", current: false);
         var current = Add(_connA, TenantA, "hd-002");
 
-        var r = await HandlerAs(TenantA).Handle(new RequestDocumentTrashByExternalIdCommand(_connA, "hd-002", "lý do"), default);
+        var r = await HandlerAs(TenantA).Handle(new TrashDocumentByExternalIdCommand(_connA, "hd-002", "lý do"), default);
 
         Assert.Equal(current, r.Value);
+        Assert.True((await Raw(current)).IsDeleted);
+        Assert.True((await Raw(old)).IsDeleted);
     }
 
     [Fact]
-    public async Task Request_SecondTime_IsRejected_AsAlreadyRequested()
+    public async Task Trash_WhenVaultUserAlreadyRequested_StillGoesToTrash()
     {
-        Add(_connA, TenantA, "hd-003");
+        var id = Add(_connA, TenantA, "hd-003");
+        var db = _db.New(new FakeTenantContext(TenantA));
+        await new RequestDocumentTrashCommandHandler(new EfRepository<Document>(db), new UnitOfWork(db), TimeProvider.System)
+            .Handle(new RequestDocumentTrashCommand(id, "từ giao diện Vault", "an"), default);
+
+        var r = await HandlerAs(TenantA).Handle(new TrashDocumentByExternalIdCommand(_connA, "hd-003", "lý do"), default);
+
+        Assert.True(r.IsSuccess);
+        Assert.True((await Raw(id)).IsDeleted);
+    }
+
+    [Fact]
+    public async Task Trash_SecondTime_IsNotFound_BecauseAlreadyInTrash()
+    {
+        Add(_connA, TenantA, "hd-004");
         var handler = HandlerAs(TenantA);
-        await handler.Handle(new RequestDocumentTrashByExternalIdCommand(_connA, "hd-003", "lý do"), default);
+        await handler.Handle(new TrashDocumentByExternalIdCommand(_connA, "hd-004", "lý do"), default);
 
-        var again = await handler.Handle(new RequestDocumentTrashByExternalIdCommand(_connA, "hd-003", "lần nữa"), default);
+        var again = await handler.Handle(new TrashDocumentByExternalIdCommand(_connA, "hd-004", "lần nữa"), default);
 
-        Assert.Equal(TrashErrors.AlreadyRequested, again.Error);
+        Assert.Equal(TrashErrors.NotFound, again.Error);
     }
 
     [Fact]
-    public async Task Request_CannotReachOtherConnectorsOrTenantsDocuments()
+    public async Task Trash_CannotReachOtherConnectorsOrTenantsDocuments()
     {
-        var other = Add(_connB, TenantB, "hd-004");
+        var other = Add(_connB, TenantB, "hd-005");
 
-        var sameTenantWrongConnector = await HandlerAs(TenantA).Handle(new RequestDocumentTrashByExternalIdCommand(_connA, "hd-004", "lý do"), default);
-        var crossTenantConnectorId = await HandlerAs(TenantA).Handle(new RequestDocumentTrashByExternalIdCommand(_connB, "hd-004", "lý do"), default);
+        var sameTenantWrongConnector = await HandlerAs(TenantA).Handle(new TrashDocumentByExternalIdCommand(_connA, "hd-005", "lý do"), default);
+        var crossTenantConnectorId = await HandlerAs(TenantA).Handle(new TrashDocumentByExternalIdCommand(_connB, "hd-005", "lý do"), default);
 
         Assert.Equal(TrashErrors.NotFound, sameTenantWrongConnector.Error);
         Assert.Equal(TrashErrors.NotFound, crossTenantConnectorId.Error);
-        Assert.Null((await Raw(other)).TrashRequestedAt);
+        Assert.False((await Raw(other)).IsDeleted);
     }
 
     [Fact]
     public void Validator_RequiresExternalIdAndReason()
     {
-        var v = new RequestDocumentTrashByExternalIdCommandValidator();
+        var v = new TrashDocumentByExternalIdCommandValidator();
 
-        Assert.False(v.Validate(new RequestDocumentTrashByExternalIdCommand(1, "", "lý do")).IsValid);
-        Assert.False(v.Validate(new RequestDocumentTrashByExternalIdCommand(1, "x", "")).IsValid);
-        Assert.True(v.Validate(new RequestDocumentTrashByExternalIdCommand(1, "x", "lý do")).IsValid);
+        Assert.False(v.Validate(new TrashDocumentByExternalIdCommand(1, "", "lý do")).IsValid);
+        Assert.False(v.Validate(new TrashDocumentByExternalIdCommand(1, "x", "")).IsValid);
+        Assert.True(v.Validate(new TrashDocumentByExternalIdCommand(1, "x", "lý do")).IsValid);
     }
 
     public void Dispose() => _db.Dispose();
