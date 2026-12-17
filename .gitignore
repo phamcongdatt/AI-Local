@@ -492,3 +492,6 @@ tessdata/
 
 # Giao diện Angular build ra đây (web/angular.json)
 src/CleanArch.WebAPI/wwwroot/
+
+# Tài liệu dự án và hướng dẫn tích hợp (giữ cục bộ)
+Docs/
