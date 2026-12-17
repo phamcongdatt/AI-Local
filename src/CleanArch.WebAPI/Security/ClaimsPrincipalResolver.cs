@@ -7,7 +7,7 @@ namespace CleanArch.WebAPI.Security;
 
 /// <summary>
 /// Principal của người gọi = <c>user:{sub}</c> + các claim <c>principal</c> trong JWT/danh tính ký (đã được xác thực)
-/// + principal gán tay trong bảng <c>UserPrincipal</c>, rồi mở rộng lên các principal cha theo <c>PrincipalEdge</c>. Không đọc bất kỳ trường nào do client tự khai.
+/// + <see cref="WellKnownPrincipals.Everyone"/> (mọi người đã đăng nhập của tenant) + principal gán tay trong bảng <c>UserPrincipal</c>, rồi mở rộng lên các principal cha theo <c>PrincipalEdge</c>. Không đọc bất kỳ trường nào do client tự khai.
 /// </summary>
 public class ClaimsPrincipalResolver(
     IHttpContextAccessor accessor, IRepository<UserPrincipal> mappings, IRepository<PrincipalEdge> edges, IRepository<Tenant> tenants, ITenantContext tenant) : IPrincipalResolver
@@ -30,7 +30,7 @@ public class ClaimsPrincipalResolver(
         var mapped = await mappings.ListAsync(m => m.UserKey == userKey, m => m.PrincipalCode, m => m.Id, 0, MaxMappings, ct);
 
         var direct = PrincipalNormalizer.NormalizeAll(
-            [$"user:{userKey}", .. user.FindAll(KvClaims.Principal).Select(c => c.Value), .. mapped]);
+            [$"user:{userKey}", WellKnownPrincipals.Everyone, .. user.FindAll(KvClaims.Principal).Select(c => c.Value), .. mapped]);
 
         // Cây phân quyền của tenant: thành viên nhóm con đương nhiên thuộc nhóm cha.
         var tree = await edges.ListAsync(null, e => new { e.ChildPrincipal, e.ParentPrincipal }, e => e.Id, 0, MaxEdges, ct);

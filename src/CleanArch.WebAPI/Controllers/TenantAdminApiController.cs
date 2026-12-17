@@ -4,6 +4,7 @@ using CleanArch.Application.UseCases.Audit;
 using CleanArch.Application.UseCases.Documents.Commands;
 using CleanArch.Application.UseCases.Documents.Queries;
 using CleanArch.Application.UseCases.Documents.Trash;
+using CleanArch.Application.UseCases.Folders;
 using CleanArch.Domain.Entities;
 using CleanArch.WebAPI.Security;
 using MediatR;
@@ -90,6 +91,39 @@ public class TenantAdminApiController(ISender sender, IPrincipalResolver princip
     [HttpPost("documents/{id:long}/restore")]
     public async Task<IActionResult> Restore(long id, CancellationToken ct) =>
         await Audited(await sender.Send(new RestoreDocumentCommand(id, CanApprove: true), ct), AuditActions.DocumentRestore, id, ct);
+
+    /// <summary>Cây Kho → Thư mục → Tài liệu, đầy đủ cho tenant (không lọc theo người).</summary>
+    [HttpGet("library/tree")]
+    public async Task<IActionResult> LibraryTree(CancellationToken ct) =>
+        Ok((await sender.Send(new GetLibraryTreeQuery([], IsAdmin: true), ct)).Value);
+
+    /// <summary>Ai đang xem được tài liệu và vì lý do nào.</summary>
+    [HttpGet("documents/{id:long}/acl")]
+    public async Task<IActionResult> DocumentAcl(long id, CancellationToken ct)
+    {
+        var r = await sender.Send(new GetDocumentAclQuery(id), ct);
+        return r.IsSuccess ? Ok(r.Value) : this.Fail(r.Error);
+    }
+
+    public record ShareBody(List<string> Principals, bool ConfirmEveryone = false);
+
+    /// <summary>Chia sẻ thêm quyền xem tài liệu cho người/phòng khác (không công khai); ai được bấm do hệ thống ngoài quyết.</summary>
+    [HttpPost("documents/{id:long}/shares")]
+    public Task<IActionResult> Share(long id, [FromBody] ShareBody body, CancellationToken ct) => ShareAsync(id, body, revoke: false, ct);
+
+    [HttpDelete("documents/{id:long}/shares")]
+    public Task<IActionResult> Unshare(long id, [FromBody] ShareBody body, CancellationToken ct) => ShareAsync(id, body, revoke: true, ct);
+
+    private async Task<IActionResult> ShareAsync(long id, ShareBody body, bool revoke, CancellationToken ct)
+    {
+        var r = await sender.Send(new ShareDocumentCommand(body.Principals ?? [], DocumentId: id, Revoke: revoke, ConfirmEveryone: body.ConfirmEveryone), ct);
+        if (!r.IsSuccess) return this.Fail(r.Error);
+
+        var caller = await principals.ResolveAsync(ct);
+        await audit.RecordAsync(caller.UserKey, revoke ? AuditActions.DocumentUnshare : AuditActions.DocumentShare,
+            $"api:{KeyId} {string.Join(", ", body.Principals ?? [])}", [], [id], ct);
+        return Ok(r.Value);
+    }
 
     [HttpGet("principal-edges")]
     public async Task<IActionResult> PrincipalEdges(CancellationToken ct) =>

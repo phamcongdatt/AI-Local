@@ -65,6 +65,7 @@ public sealed class WatchFolderConnectorTests : IDisposable
         s.AddSingleton<IRepository<Connector>>(_h.Connectors);
         s.AddSingleton<IRepository<DocumentAcl>>(_h.Acls);
         s.AddSingleton<IRepository<ConnectorRun>>(_h.Runs);
+        s.AddSingleton(_h.Folders());
         s.AddSingleton<IFileStore>(_h.Files);
         s.AddSingleton<IUnitOfWork>(_h.Uow);
         s.AddSingleton<IIngestSignal>(_h.Signal);

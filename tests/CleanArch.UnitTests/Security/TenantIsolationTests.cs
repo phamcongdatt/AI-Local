@@ -149,7 +149,10 @@ public class TenantIsolationTests : IDisposable
     {
         var (db, _) = As(tenantId);
         return new UploadDocumentCommandHandler(new EfRepository<Document>(db), new EfRepository<IngestJob>(db),
-            new EfRepository<Connector>(db), new EfRepository<DocumentAcl>(db), new InMemoryFileStore(), new UnitOfWork(db), new FakeIngestSignal());
+            new EfRepository<Connector>(db), new EfRepository<DocumentAcl>(db),
+            new CleanArch.Application.UseCases.Folders.FolderService(new EfRepository<Folder>(db), new EfRepository<FolderAcl>(db),
+                new EfRepository<Document>(db), new EfRepository<DocumentAcl>(db), new UnitOfWork(db)),
+            new InMemoryFileStore(), new UnitOfWork(db), new FakeIngestSignal());
     }
 
     private static UploadDocumentCommand Upload(long? connectorId = null) =>

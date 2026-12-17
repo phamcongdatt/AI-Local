@@ -295,6 +295,9 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.Property<long>("FileSize")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("FolderId")
+                        .HasColumnType("bigint");
+
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("bit");
 
@@ -350,6 +353,8 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ContentHash");
+
+                    b.HasIndex("FolderId");
 
                     b.HasIndex("PreviousVersionId");
 
@@ -443,6 +448,84 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("DocumentChunks");
+                });
+
+            modelBuilder.Entity("CleanArch.Domain.Entities.Folder", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<long?>("ParentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TenantId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId");
+
+                    b.HasIndex("TenantId", "ParentId", "Name")
+                        .IsUnique()
+                        .HasFilter("[ParentId] IS NOT NULL");
+
+                    b.ToTable("Folders");
+                });
+
+            modelBuilder.Entity("CleanArch.Domain.Entities.FolderAcl", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("FolderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Principal")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<long>("TenantId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FolderId", "Principal")
+                        .IsUnique();
+
+                    b.ToTable("FolderAcls");
                 });
 
             modelBuilder.Entity("CleanArch.Domain.Entities.IngestJob", b =>
@@ -747,12 +830,19 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("CleanArch.Domain.Entities.Folder", "Folder")
+                        .WithMany()
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CleanArch.Domain.Entities.Document", null)
                         .WithMany()
                         .HasForeignKey("PreviousVersionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Connector");
+
+                    b.Navigation("Folder");
                 });
 
             modelBuilder.Entity("CleanArch.Domain.Entities.DocumentAcl", b =>
@@ -777,6 +867,27 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.Navigation("Document");
                 });
 
+            modelBuilder.Entity("CleanArch.Domain.Entities.Folder", b =>
+                {
+                    b.HasOne("CleanArch.Domain.Entities.Folder", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Parent");
+                });
+
+            modelBuilder.Entity("CleanArch.Domain.Entities.FolderAcl", b =>
+                {
+                    b.HasOne("CleanArch.Domain.Entities.Folder", "Folder")
+                        .WithMany("Acls")
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Folder");
+                });
+
             modelBuilder.Entity("CleanArch.Domain.Entities.IngestJob", b =>
                 {
                     b.HasOne("CleanArch.Domain.Entities.Document", "Document")
@@ -798,6 +909,11 @@ namespace CleanArch.Infrastructure.Persistence.Migrations
                     b.Navigation("Acls");
 
                     b.Navigation("Chunks");
+                });
+
+            modelBuilder.Entity("CleanArch.Domain.Entities.Folder", b =>
+                {
+                    b.Navigation("Acls");
                 });
 #pragma warning restore 612, 618
         }

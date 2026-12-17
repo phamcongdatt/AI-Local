@@ -16,6 +16,7 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<UseCases.Search.HybridSearchService>();
         services.AddScoped<UseCases.Audit.AuditRecorder>();
+        services.AddScoped<UseCases.Folders.FolderService>();
         return services;
     }
 }
