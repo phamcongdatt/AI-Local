@@ -6,7 +6,8 @@ namespace CleanArch.Application.UseCases.Folders.DTOs;
 public record LibraryFolderDto(long Id, long? ParentId, string Name, FolderKind Kind, IReadOnlyList<string> Acl);
 
 /// <param name="FolderId">null = chưa phân loại.</param>
-public record LibraryDocumentDto(long Id, string Title, DocumentStatus Status, int Version, long? FolderId);
+public record LibraryDocumentDto(long Id, string Title, DocumentStatus Status, int Version, long? FolderId,
+    long ConnectorId = 0, string? ExternalId = null);
 
 public record LibraryTreeDto(IReadOnlyList<LibraryFolderDto> Folders, IReadOnlyList<LibraryDocumentDto> Documents, bool Truncated);
 

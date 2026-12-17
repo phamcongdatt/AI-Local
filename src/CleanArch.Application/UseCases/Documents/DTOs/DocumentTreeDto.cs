@@ -6,6 +6,7 @@ namespace CleanArch.Application.UseCases.Documents.DTOs;
 public record DocumentTreeNodeDto(string Principal, string Name, string? ParentPrincipal);
 
 /// <summary>Tài liệu và các phòng ban (đã lọc theo quyền người xem) mà nó thuộc về; rỗng = chưa phân phòng ban.</summary>
-public record DocumentTreeItemDto(long Id, string Title, DocumentStatus Status, int Version, IReadOnlyList<string> Departments);
+public record DocumentTreeItemDto(long Id, string Title, DocumentStatus Status, int Version, IReadOnlyList<string> Departments,
+    long ConnectorId = 0, string? ExternalId = null);
 
 public record DocumentTreeDto(IReadOnlyList<DocumentTreeNodeDto> Nodes, IReadOnlyList<DocumentTreeItemDto> Documents, bool Truncated);

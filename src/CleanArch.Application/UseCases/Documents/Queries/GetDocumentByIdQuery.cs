@@ -16,7 +16,7 @@ public class GetDocumentByIdQueryHandler(
     public async Task<Result<DocumentDto>> Handle(GetDocumentByIdQuery request, CancellationToken ct)
     {
         var doc = await documents.FirstOrDefaultAsync(d => d.Id == request.Id,
-            d => new { d.Id, d.Title, d.MimeType, d.FileSize, d.Status, d.Version, d.IsCurrent }, ct);
+            d => new { d.Id, d.Title, d.MimeType, d.FileSize, d.Status, d.Version, d.IsCurrent, d.ConnectorId, d.ExternalId }, ct);
         if (doc is null) return Result<DocumentDto>.Failure("Không tìm thấy tài liệu.");
 
         var chunkCount = await chunks.CountAsync(c => c.DocumentId == request.Id, ct);
@@ -25,6 +25,6 @@ public class GetDocumentByIdQueryHandler(
         var lastJob = await jobs.ListAsync(j => j.DocumentId == request.Id, j => j.Error, j => j.Id, 0, 1, ct, descending: true); // job mới nhất
 
         return Result<DocumentDto>.Success(new DocumentDto(
-            doc.Id, doc.Title, doc.MimeType, doc.FileSize, doc.Status, doc.Version, doc.IsCurrent, chunkCount, lowConfidence, lastJob.FirstOrDefault()));
+            doc.Id, doc.Title, doc.MimeType, doc.FileSize, doc.Status, doc.Version, doc.IsCurrent, chunkCount, lowConfidence, lastJob.FirstOrDefault(), doc.ConnectorId, doc.ExternalId));
     }
 }

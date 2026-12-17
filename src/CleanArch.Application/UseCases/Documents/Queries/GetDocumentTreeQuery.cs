@@ -19,7 +19,7 @@ public class GetDocumentTreeQueryHandler(
 {
     public const int MaxDocuments = 2000;
 
-    private sealed record Row(long Id, string Title, DocumentStatus Status, int Version, List<string> Acl);
+    private sealed record Row(long Id, string Title, DocumentStatus Status, int Version, List<string> Acl, long ConnectorId, string? ExternalId);
 
     public async Task<Result<DocumentTreeDto>> Handle(GetDocumentTreeQuery r, CancellationToken ct)
     {
@@ -27,7 +27,7 @@ public class GetDocumentTreeQueryHandler(
 
         var rows = await documents.ListAsync(
             d => d.IsCurrent && (r.IsAdmin || d.Acls.Any(a => principals.Contains(a.Principal))),
-            d => new Row(d.Id, d.Title, d.Status, d.Version, d.Acls.Select(a => a.Principal).ToList()),
+            d => new Row(d.Id, d.Title, d.Status, d.Version, d.Acls.Select(a => a.Principal).ToList(), d.ConnectorId, r.IsAdmin ? d.ExternalId : null),
             d => d.Title, 0, MaxDocuments + 1, ct);
         var truncated = rows.Count > MaxDocuments;
         if (truncated) rows.RemoveAt(rows.Count - 1);
@@ -50,7 +50,7 @@ public class GetDocumentTreeQueryHandler(
             .Select(d => new DocumentTreeNodeDto(d, names.GetValueOrDefault(d) ?? d[(PrincipalHierarchy.OrgKind.Length + 1)..], parentOf.GetValueOrDefault(d)))
             .ToList();
 
-        var items = rows.Select(x => new DocumentTreeItemDto(x.Id, x.Title, x.Status, x.Version, x.Acl.Where(allowed.Contains).Order().ToList())).ToList();
+        var items = rows.Select(x => new DocumentTreeItemDto(x.Id, x.Title, x.Status, x.Version, x.Acl.Where(allowed.Contains).Order().ToList(), x.ConnectorId, x.ExternalId)).ToList();
         return Result<DocumentTreeDto>.Success(new DocumentTreeDto(treeNodes, items, truncated));
     }
 }

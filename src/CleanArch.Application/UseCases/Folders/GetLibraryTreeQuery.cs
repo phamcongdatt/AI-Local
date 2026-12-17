@@ -23,7 +23,7 @@ public class GetLibraryTreeQueryHandler(IRepository<Folder> folders, IRepository
 
         var rows = await documents.ListAsync(
             d => d.IsCurrent && (r.IsAdmin || d.Acls.Any(a => principals.Contains(a.Principal))),
-            d => new LibraryDocumentDto(d.Id, d.Title, d.Status, d.Version, d.FolderId),
+            d => new LibraryDocumentDto(d.Id, d.Title, d.Status, d.Version, d.FolderId, d.ConnectorId, r.IsAdmin ? d.ExternalId : null),
             d => d.Title, 0, MaxDocuments + 1, ct);
         var truncated = rows.Count > MaxDocuments;
         if (truncated) rows.RemoveAt(rows.Count - 1);
