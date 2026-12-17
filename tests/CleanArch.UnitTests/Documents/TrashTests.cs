@@ -1,6 +1,8 @@
+using CleanArch.Application.UseCases.Audit;
 using CleanArch.Application.UseCases.Documents.Commands;
 using CleanArch.Application.UseCases.Documents.Trash;
 using CleanArch.Domain.Entities;
+using CleanArch.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -16,7 +18,12 @@ public sealed class TrashTests : IDisposable
     private DecideDocumentTrashCommandHandler Decide() => new(_h.Documents, _h.Jobs, _h.Uow, _h.Clock);
     private RestoreDocumentCommandHandler Restore() => new(_h.Trash, _h.Documents, _h.Uow);
     private ListTrashQueryHandler List() => new(_h.Documents, _h.Trash);
-    private PurgeExpiredTrashCommandHandler Purge() => new(_h.Trash, _h.Files, _h.Clock, NullLogger<PurgeExpiredTrashCommandHandler>.Instance);
+    private PurgeExpiredTrashCommandHandler Purge()
+    {
+        var ctx = _h.NewContext();
+        var audit = new AuditRecorder(new EfRepository<AuditLog>(ctx), new UnitOfWork(ctx), _h.Clock);
+        return new(_h.Trash, _h.Files, _h.Clock, audit, NullLogger<PurgeExpiredTrashCommandHandler>.Instance);
+    }
 
     private async Task<long> UploadProcessed(string content, string name = "a.txt")
     {
@@ -176,6 +183,32 @@ public sealed class TrashTests : IDisposable
         Assert.False(_h.Files.Contains(expiredPath));
         Assert.True(await Exists(recent));
         Assert.NotEmpty(await _h.ReloadChunks(recent));
+    }
+
+    [Fact]
+    public async Task Purge_WritesAuditLog_WithSystemUserAndDocumentIds()
+    {
+        var id = await UploadProcessed("hết hạn", "het.txt");
+        await RequestAndApprove(id);
+        _h.Clock.UtcNow = _h.Clock.UtcNow.AddDays(31);
+
+        await Purge().Handle(new PurgeExpiredTrashCommand(), default);
+
+        var log = await _h.NewContext().Set<AuditLog>().IgnoreQueryFilters().SingleAsync(l => l.Action == AuditActions.DocumentPurge);
+        Assert.Equal(PurgeExpiredTrashCommandHandler.SystemUser, log.UserKey);
+        Assert.Equal(id.ToString(), log.DocumentIds);
+        Assert.Contains("het", log.Query);
+    }
+
+    [Fact]
+    public async Task Purge_NothingExpired_WritesNoAuditLog()
+    {
+        var id = await UploadProcessed("còn hạn", "con.txt");
+        await RequestAndApprove(id);
+
+        await Purge().Handle(new PurgeExpiredTrashCommand(), default);
+
+        Assert.False(await _h.NewContext().Set<AuditLog>().IgnoreQueryFilters().AnyAsync(l => l.Action == AuditActions.DocumentPurge));
     }
 
     [Fact]

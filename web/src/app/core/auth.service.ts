@@ -53,6 +53,39 @@ export class AuthService {
     this._session.set(session);
   }
 
+  /**
+   * Đăng nhập bằng JWT do máy chủ của hệ thống khách đổi từ chữ ký HMAC (POST /api/auth/admin-token) rồi chuyển hướng người dùng
+   * tới /login#token=... Thông tin hiển thị lấy từ payload; quyền thật vẫn do server kiểm tra từ chữ ký của token.
+   */
+  signInWithToken(token: string): void {
+    const payload = AuthService.decodePayload(token);
+    const exp = Number(payload?.['exp']);
+    if (!payload || !payload['sub'] || !exp || exp * 1000 <= Date.now()) throw new Error('Token không hợp lệ hoặc đã hết hạn.');
+
+    const asList = (v: unknown): string[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]).map(String);
+    const roles = asList(payload['role']);
+    const session: Session = {
+      token,
+      expiresAt: new Date(exp * 1000).toISOString(),
+      userKey: String(payload['sub']),
+      principals: asList(payload['principal']),
+      isAdmin: roles.includes('admin'),
+      isSuperAdmin: roles.includes('superadmin'),
+      tenantId: Number(payload['tenant']) || 1,
+    };
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    this._session.set(session);
+  }
+
+  private static decodePayload(token: string): Record<string, unknown> | null {
+    try {
+      const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0))));
+    } catch {
+      return null;
+    }
+  }
+
   logout(): void {
     sessionStorage.removeItem(STORAGE_KEY);
     this._session.set(null);

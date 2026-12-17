@@ -41,6 +41,21 @@ public class SignedIdentityOptions
     public Dictionary<string, long> KeyTenants { get; set; } = [];
 
     [Range(1, 3600)] public int MaxSkewSeconds { get; set; } = 300;
+
+    /// <summary>
+    /// Các keyId được đổi chữ ký HMAC lấy JWT quản trị tenant (<c>POST /api/auth/admin-token</c>,
+    /// <c>Auth__SignedIdentity__AdminExchangeKeys__0</c>...). Rỗng = tắt cho mọi khoá.
+    /// </summary>
+    public List<string> AdminExchangeKeys { get; set; } = [];
+
+    /// <summary>
+    /// Các keyId được gọi API quản lý tenant bằng chữ ký HMAC (<c>/api/external/*</c>: tài liệu, thùng rác, cây phân quyền, nhật ký truy cập,
+    /// <c>Auth__SignedIdentity__TenantApiKeys__0</c>...). Rỗng = tắt cho mọi khoá. Độc lập với <see cref="AdminExchangeKeys"/>.
+    /// </summary>
+    public List<string> TenantApiKeys { get; set; } = [];
+
+    /// <summary>Thời gian sống của JWT quản trị đổi từ chữ ký; kẹp trong 1–240 phút.</summary>
+    public int AdminTokenMinutes { get; set; } = 30;
 }
 
 public class AuthOptionsValidator : IValidateOptions<AuthOptions>

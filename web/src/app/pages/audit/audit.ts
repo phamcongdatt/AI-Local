@@ -4,20 +4,40 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AuditLog } from '../../core/models';
 
-const ACTIONS = ['search', 'ask', 'file.open', 'file.denied', 'acl.sync'];
+const ACTIONS: { value: string; label: string }[] = [
+  { value: 'search', label: 'search — tìm kiếm' },
+  { value: 'search.file', label: 'search.file — tìm bằng file' },
+  { value: 'ask', label: 'ask — hỏi đáp' },
+  { value: 'file.open', label: 'file.open — mở file' },
+  { value: 'file.denied', label: 'file.denied — bị chặn mở file' },
+  { value: 'acl.sync', label: 'acl.sync — đồng bộ quyền' },
+  { value: 'document.upload', label: 'document.upload — tải tài liệu / phiên bản mới' },
+  { value: 'document.purge', label: 'document.purge — tự xoá vĩnh viễn sau 30 ngày' },
+  { value: 'auth.admin-token', label: 'auth.admin-token — hệ thống khách đổi chữ ký lấy token quản trị' },
+  { value: 'document.trash-request', label: 'document.trash-request — yêu cầu xoá' },
+  { value: 'document.trash-approve', label: 'document.trash-approve — duyệt xoá' },
+  { value: 'document.trash-reject', label: 'document.trash-reject — từ chối xoá' },
+  { value: 'document.restore', label: 'document.restore — khôi phục' },
+  { value: 'document.reprocess', label: 'document.reprocess — xử lý lại' },
+  { value: 'connector.create', label: 'connector.create — tạo nguồn nạp' },
+  { value: 'connector.update', label: 'connector.update — sửa nguồn nạp' },
+  { value: 'connector.delete', label: 'connector.delete — xoá nguồn nạp' },
+  { value: 'connector.toggle', label: 'connector.toggle — bật/tắt nguồn nạp' },
+  { value: 'connector.rotate-key', label: 'connector.rotate-key — cấp lại API key' },
+];
 
 @Component({
   selector: 'app-audit',
   imports: [FormsModule, DatePipe],
   template: `
     <div class="page">
-      <div class="page-head"><h1>Nhật ký truy cập</h1><p class="muted">Ai đã tìm, hỏi và mở tài liệu nào.</p></div>
+      <div class="page-head"><h1>Nhật ký truy cập</h1><p class="muted">Nhật ký dành cho quản trị: ai đã tìm, hỏi, mở tài liệu, duyệt xoá, thay đổi nguồn nạp. Không phải nội dung các cuộc trò chuyện (xem ở trang Hỏi đáp).</p></div>
       <div class="card">
         <div class="row">
           <input class="grow" placeholder="Người dùng" [ngModel]="userKey()" (ngModelChange)="userKey.set($event)" (keydown.enter)="reload(true)" />
           <select [ngModel]="action()" (ngModelChange)="action.set($event)">
             <option value="">Mọi hành động</option>
-            @for (a of actions; track a) { <option [value]="a">{{ a }}</option> }
+            @for (a of actions; track a.value) { <option [value]="a.value">{{ a.label }}</option> }
           </select>
           <button type="button" class="btn secondary" (click)="reload(true)">Lọc</button>
         </div>
