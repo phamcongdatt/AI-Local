@@ -107,7 +107,7 @@ Cây có vòng hoặc principal tự làm cha chính nó bị từ chối. Nên 
 
 **Phiên bản (không ghi đè).** Đẩy lại cùng `externalId` (hoặc tải tay cùng tên file, không phân biệt hoa thường) thì Vault giữ bản cũ và tạo phiên bản mới (v2, v3…). Cùng nội dung hệt bản hiện hành thì bỏ qua. Chỉ phiên bản mới nhất được dùng để hỏi đáp, tìm kiếm và hiện trong cây tài liệu.
 
-**Xoá phải qua duyệt.** Không có API xoá thẳng, và các API dưới đây **không mở cho khoá HMAC hay API key connector**: chỉ quản trị viên dùng trên giao diện Vault (hoặc JWT quản trị). Hệ thống khách muốn xoá thì nhờ quản trị viên Vault.
+**Xoá phải qua duyệt.** Không có API xoá thẳng, và các API duyệt/khôi phục/xoá hẳn dưới đây **không mở cho khoá HMAC hay API key connector**: chỉ dùng trên giao diện Vault hoặc bằng JWT quản trị/người duyệt (lấy qua cổng đổi token, mục 3d). Riêng connector được **đề nghị xoá** bằng `POST /api/connectors/{id}/trash-requests` (body `{externalId, reason}`); yêu cầu vẫn chờ người khác duyệt.
 
 | Bước | API | Ai gọi |
 |---|---|---|
@@ -134,6 +134,15 @@ Cây có vòng hoặc principal tự làm cha chính nó bị từ chối. Nên 
 - Chuyển người dùng tới `/login#token={token}` để giao diện Vault tự đăng nhập (dùng `#`, không dùng `?`).
 - Để đề nghị xoá tài liệu đã đẩy lên, connector gọi `POST /api/connectors/{id}/trash-requests` (`{externalId, reason}`, header `X-Api-Key`). Chỉ tạo yêu cầu chờ duyệt, ghi `document.trash-request` với người dùng `connector:{id}`; người duyệt trong tenant quyết định.
 - Khoá bị lộ thì kẻ nắm khoá tự ký được quyền quản trị tenant: chỉ bật cho khoá dùng ở máy chủ, và xoay khoá khi nghi ngờ.
+
+### 3e. API quản lý tenant bằng HMAC (`/api/external/*`)
+
+Để hệ thống khách tự dựng giao diện quản lý (không dùng giao diện Vault). **Mặc định tắt**; bật theo khoá bằng `Auth__SignedIdentity__TenantApiKeys__0={keyId}` (độc lập với `AdminExchangeKeys`). Khoá chưa bật: 403.
+
+- Đọc: `GET /api/external/documents`, `/documents/tree`, `/documents/{id}`, `/documents/{id}/versions`, `/trash`, `/principal-edges`, `/audit`.
+- Ghi: `POST /api/external/documents/{id}/reprocess`, `/trash-request` (`{reason}`), `/trash-approve`, `/trash-reject`, `/restore`.
+- Duyệt/từ chối/khôi phục/xem thùng rác đòi chữ ký khai `role:doc-approver`; người đề nghị không tự duyệt được. **Không có xoá vĩnh viễn**.
+- Tenant do khoá quyết định. Thao tác ghi nhật ký với người dùng đã khai và nội dung `api:{keyId}`.
 
 ## 4. Hỏi đáp / tìm kiếm
 
@@ -186,7 +195,7 @@ Muốn tự nhúng không dùng script: `<iframe src="https://KV_HOST/embed?t=ma
 
 **Các ngăn của widget:** *Hỏi đáp*, *Cuộc trò chuyện* (mở lại, đổi tên, xoá các cuộc trò chuyện của chính người dùng) và *Tài liệu* (cây phòng ban chỉ gồm tài liệu người đó được xem, bấm để mở tệp). Tải lên, sửa, xoá tài liệu và phân quyền **không** có trong widget; hệ thống khách làm qua máy chủ của mình (mục 3).
 
-**Lưu ý thuật ngữ:** *Cuộc trò chuyện* (lịch sử chat) là nội dung hỏi đáp của từng người, chỉ chính họ xem. *Nhật ký truy cập* (audit) là bản ghi của Vault về ai tìm, hỏi, mở tài liệu, duyệt xoá…; chỉ quản trị viên Vault xem trên giao diện Vault, không có trong widget và không mở cho khoá HMAC.
+**Lưu ý thuật ngữ:** *Cuộc trò chuyện* (lịch sử chat) là nội dung hỏi đáp của từng người, chỉ chính họ xem. *Nhật ký truy cập* (audit) là bản ghi của Vault về ai tìm, hỏi, mở tài liệu, duyệt xoá…; quản trị viên Vault xem trên giao diện Vault; hệ thống khách đọc nhật ký tenant mình qua `GET /api/external/audit` khi được bật (mục 3e). Không có trong widget.
 
 **Giới hạn của token widget:** chỉ gọi `/api/ask`, `/api/search`, `/api/chats`, `/api/documents/tree` (cây tài liệu đã lọc theo quyền) và mở tệp tài liệu (`/api/documents/{id}/file`); mọi API khác (quản trị, nạp tài liệu, tenant…) trả 403, kể cả khi người dùng là quản trị viên bên hệ thống khách. Token không có quyền quản trị. Quyền xem tài liệu vẫn theo principal đã ký, cộng cây phòng ban.
 

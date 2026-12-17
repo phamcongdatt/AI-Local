@@ -48,6 +48,12 @@ public class SignedIdentityOptions
     /// </summary>
     public List<string> AdminExchangeKeys { get; set; } = [];
 
+    /// <summary>
+    /// Các keyId được gọi API quản lý tenant bằng chữ ký HMAC (<c>/api/external/*</c>: tài liệu, thùng rác, cây phân quyền, nhật ký truy cập,
+    /// <c>Auth__SignedIdentity__TenantApiKeys__0</c>...). Rỗng = tắt cho mọi khoá. Độc lập với <see cref="AdminExchangeKeys"/>.
+    /// </summary>
+    public List<string> TenantApiKeys { get; set; } = [];
+
     /// <summary>Thời gian sống của JWT quản trị đổi từ chữ ký; kẹp trong 1–240 phút.</summary>
     public int AdminTokenMinutes { get; set; } = 30;
 }

@@ -326,9 +326,9 @@ Các cuộc trò chuyện (lịch sử chat) lưu ở Vault theo từng `X-Ident
 
 > **Lưu ý thuật ngữ — hai thứ khác nhau.**
 > - **Cuộc trò chuyện** (lịch sử chat): nội dung hỏi và đáp của từng người, chỉ chính họ xem được, qua `/api/chats` hoặc ngăn "Cuộc trò chuyện" của widget.
-> - **Nhật ký truy cập** (audit): bản ghi của Vault về ai đã tìm, hỏi, mở tài liệu, duyệt xoá… Chỉ quản trị viên Vault xem trên giao diện Vault, không có API cho khoá HMAC và không hiện trong widget.
+> - **Nhật ký truy cập** (audit): bản ghi của Vault về ai đã tìm, hỏi, mở tài liệu, duyệt xoá… Quản trị viên Vault xem trên giao diện Vault; máy chủ của bạn đọc được nhật ký của tenant mình qua `GET /api/external/audit` (mục 6b) nếu được bật. Không hiện trong widget.
 
-Các API quản trị (`POST /api/documents`, thùng rác, phiên bản, phân quyền, nhật ký, tenant) **không** mở cho khoá HMAC hay khoá connector; chỉ dùng được bằng JWT quản trị trên giao diện Vault. Khoá connector chỉ đẩy tài liệu, đẩy cây phân quyền và **đề nghị** xoá (mục 4).
+Các API quản trị (`POST /api/documents`, thùng rác, phiên bản, phân quyền, nhật ký, tenant) **không** mở mặc định cho khoá HMAC hay khoá connector; dùng bằng JWT quản trị trên giao diện Vault, hoặc bằng chữ ký HMAC qua `/api/external/*` khi được bật (mục 6b). Khoá connector chỉ đẩy tài liệu, đẩy cây phân quyền và **đề nghị** xoá (mục 4).
 
 ### 6a. Tự quản lý dữ liệu của tenant mình trên giao diện Vault
 
@@ -342,6 +342,29 @@ Quản trị viên bên bạn không cần nhờ quản trị viên Vault: máy 
 Mỗi lần đổi token được ghi `auth.admin-token` vào nhật ký truy cập. Khoá HMAC bị lộ thì kẻ có khoá tự ký được quyền quản trị tenant: chỉ bật cho khoá dùng ở máy chủ và xoay khoá khi nghi ngờ.
 
 Kết quả luôn giới hạn theo tenant của bạn và principal của người dùng được ký. Không gọi trực tiếp từ trình duyệt bằng secret; hãy gọi qua máy chủ của bạn, hoặc dùng widget (mục 5).
+
+### 6b. Tự dựng giao diện quản lý trong hệ thống của bạn (`/api/external/*`)
+
+Nếu bạn muốn quản lý ngay trong giao diện của mình, máy chủ của bạn gọi các API dưới đây, ký HMAC như mục 3. **Mặc định tắt**; nhờ quản trị viên Vault bật cho `keyId` của bạn (`Auth__SignedIdentity__TenantApiKeys__0`). Khoá không được bật nhận 403 `Khoá này không được dùng API quản lý tenant.`. Mọi kết quả chỉ thuộc **tenant của khoá**.
+
+| Việc | API |
+|---|---|
+| Danh sách tài liệu (lọc `status`, `connectorId`, `title`, phân trang) | `GET /api/external/documents` |
+| Cây tài liệu đầy đủ của tenant | `GET /api/external/documents/tree` |
+| Chi tiết và các phiên bản | `GET /api/external/documents/{id}`, `GET /api/external/documents/{id}/versions` |
+| Xử lý lại tài liệu lỗi | `POST /api/external/documents/{id}/reprocess` |
+| Đề nghị xoá (body `{"reason":"..."}`) | `POST /api/external/documents/{id}/trash-request` |
+| Duyệt / từ chối yêu cầu xoá | `POST /api/external/documents/{id}/trash-approve`, `.../trash-reject` |
+| Xem thùng rác và yêu cầu chờ duyệt | `GET /api/external/trash` |
+| Khôi phục từ thùng rác | `POST /api/external/documents/{id}/restore` |
+| Xem cây phân quyền | `GET /api/external/principal-edges` (ghi cây vẫn qua connector, mục 4c) |
+| Nhật ký truy cập (lọc `userKey`, `action`, `from`, `to`, phân trang) | `GET /api/external/audit` |
+
+Quy tắc an toàn:
+- Duyệt, từ chối, xem thùng rác và khôi phục **chỉ thành công khi chữ ký khai principal `role:doc-approver`**; người đề nghị không tự duyệt được yêu cầu của chính mình. Người dùng không có quyền nhận 403.
+- **Không có xoá vĩnh viễn** qua API này: tài liệu trong thùng rác tự xoá hẳn sau 30 ngày, hoặc quản trị viên Vault xoá trên giao diện.
+- `X-Identity-User` bạn khai được ghi vào nhật ký truy cập, kèm nguồn `api:{keyId}`, nên hãy khai đúng người thao tác.
+- Khoá lộ thì kẻ có khoá xem được nhật ký và duyệt/khôi phục thùng rác của tenant bạn: chỉ bật cho khoá ở máy chủ và xoay khoá khi nghi ngờ.
 
 ### Tìm tài liệu liên quan bằng file
 
@@ -387,8 +410,9 @@ Có sẵn script chạy một lần cho mọi bước (`testdata/external-system
 - [ ] Gọi thử `POST /api/search` bằng dòng lệnh ở mục 3 nhận 200
 - [ ] Đẩy thử một tài liệu với `acl` rõ ràng và kiểm tra: người trong nhóm thấy, người ngoài nhóm không thấy
 - [ ] Đẩy lại tài liệu cùng `externalId` có nội dung khác: ra phiên bản mới, hỏi đáp chỉ dùng bản mới nhất
-- [ ] Đã biết xoá tài liệu phải qua thùng rác có duyệt (nhờ quản trị viên Vault), 30 ngày mới xoá hẳn
+- [ ] Đã biết xoá tài liệu phải qua thùng rác có duyệt (connector gửi `POST /api/connectors/{ConnectorId}/trash-requests`, người duyệt bên bạn quyết định ở mục 6a), 30 ngày mới xoá hẳn
 - [ ] `X-Identity-User` của mỗi người ổn định giữa các lần gọi (để giữ lịch sử chat)
 - [ ] (Nếu nhúng widget) origin đã đăng ký; API cấp token chỉ trả cho người đã đăng nhập
 - [ ] (Nếu có cơ cấu phòng ban) đã đẩy cây và thử với tài khoản phòng cha và phòng con
+- [ ] (Nếu muốn tự quản lý tenant trên giao diện Vault) đã nhờ bật `AdminExchangeKeys` cho `keyId` và thử đổi token ở mục 6a; khoá chỉ nằm ở máy chủ
 - [ ] Có kế hoạch xoay `secret` khi nghi lộ (nhờ quản trị viên Vault đổi và cập nhật lại phía bạn)
