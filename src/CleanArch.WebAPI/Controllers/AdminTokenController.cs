@@ -1,6 +1,5 @@
 using CleanArch.Application.Interfaces;
 using CleanArch.Application.UseCases.Audit;
-using CleanArch.Application.UseCases.Documents.Trash;
 using CleanArch.WebAPI.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,10 +8,10 @@ using Microsoft.Extensions.Options;
 namespace CleanArch.WebAPI.Controllers;
 
 /// <summary>
-/// Cổng đổi chữ ký HMAC của hệ thống ngoài lấy JWT ngắn hạn để vào giao diện Vault với tư cách quản trị (hoặc người duyệt xoá)
-/// của chính tenant mình. Tenant do keyId đã xác thực quyết định, không do client khai. Mặc định tắt: keyId phải được liệt kê ở
-/// <see cref="SignedIdentityOptions.AdminExchangeKeys"/>, và chữ ký phải cố ý ký kèm principal <see cref="AdminPrincipal"/> hoặc
-/// <see cref="TrashPolicy.ApproverPrincipal"/> (nên một request tìm kiếm bình thường bị phát lại cũng không đổi được token quản trị).
+/// Cổng đổi chữ ký HMAC của hệ thống ngoài lấy JWT ngắn hạn để vào giao diện Vault với tư cách quản trị của chính tenant mình.
+/// Tenant do keyId đã xác thực quyết định, không do client khai. Mặc định tắt: keyId phải được liệt kê ở
+/// <see cref="SignedIdentityOptions.AdminExchangeKeys"/>, và chữ ký phải cố ý ký kèm principal <see cref="AdminPrincipal"/>
+/// (nên một request tìm kiếm bình thường bị phát lại cũng không đổi được token quản trị).
 /// </summary>
 [ApiController]
 [Route("api/auth/admin-token")]
@@ -38,13 +37,12 @@ public class AdminTokenController(JwtTokenIssuer issuer, IPrincipalResolver prin
 
         var declared = User.FindAll(KvClaims.Principal).Select(c => c.Value).ToList();
         var isAdmin = declared.Contains(AdminPrincipal);
-        if (!isAdmin && !declared.Contains(TrashPolicy.ApproverPrincipal))
-            return StatusCode(StatusCodes.Status403Forbidden, new { error = Denied });
+        if (!isAdmin) return StatusCode(StatusCodes.Status403Forbidden, new { error = Denied });
 
         var tokenPrincipals = declared.Where(p => p != AdminPrincipal).ToList(); // marker chỉ để báo ý định, không đưa vào token
         var lifetime = TimeSpan.FromMinutes(Math.Clamp(signed.AdminTokenMinutes, 1, 240));
         var (token, expiresAt) = issuer.Issue(caller.UserKey, tokenPrincipals, isAdmin, tenant.TenantId, lifetime: lifetime);
-        await audit.RecordAsync(caller.UserKey, AuditActions.AuthAdminToken, isAdmin ? "quản trị tenant" : "người duyệt xoá", [], [], ct);
+        await audit.RecordAsync(caller.UserKey, AuditActions.AuthAdminToken, "quản trị tenant", [], [], ct);
         return Ok(new { token, expiresAt, userKey = caller.UserKey, principals = tokenPrincipals, isAdmin, isSuperAdmin = false, tenantId = tenant.TenantId });
     }
 }

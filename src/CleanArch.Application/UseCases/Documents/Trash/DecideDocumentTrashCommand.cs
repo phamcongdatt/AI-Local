@@ -9,7 +9,9 @@ namespace CleanArch.Application.UseCases.Documents.Trash;
 /// Duyệt hoặc từ chối yêu cầu đưa vào thùng rác. Duyệt thì cả chuỗi phiên bản của tài liệu vào thùng rác và được giữ
 /// <see cref="TrashPolicy.RetentionDays"/> ngày. Người gửi yêu cầu không tự duyệt được nhưng được rút lại (từ chối).
 /// </summary>
-public record DecideDocumentTrashCommand(long DocumentId, bool Approve, string DeciderKey, bool CanApprove) : IRequest<Result<bool>>;
+/// <remarks><c>AllowSelfApproval</c> chỉ dành cho đường hệ thống bên kia xoá thẳng vào thùng rác (người yêu cầu và người duyệt là một).</remarks>
+public record DecideDocumentTrashCommand(long DocumentId, bool Approve, string DeciderKey, bool CanApprove, bool AllowSelfApproval = false)
+    : IRequest<Result<bool>>;
 
 public class DecideDocumentTrashCommandHandler(
     IRepository<Document> documents, IRepository<IngestJob> jobs, IUnitOfWork uow, TimeProvider clock)
@@ -34,7 +36,7 @@ public class DecideDocumentTrashCommandHandler(
             return Result<bool>.Success(true);
         }
 
-        if (isRequester) return Result<bool>.Failure(TrashErrors.SelfApproval);
+        if (isRequester && !r.AllowSelfApproval) return Result<bool>.Failure(TrashErrors.SelfApproval);
 
         var now = clock.GetUtcNow().UtcDateTime;
         var versionIds = document.ExternalId is null

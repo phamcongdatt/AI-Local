@@ -50,11 +50,14 @@ public class ConnectorsController(ISender sender, AuditRecorder audit) : Control
         return r.IsSuccess ? Ok(r.Value) : BadRequest(new { error = r.Error });
     }
 
-    public record ConnectorTrashRequest(string ExternalId, string Reason);
+    private const int MaxRequestedByLength = 100;
+
+    /// <param name="RequestedBy">Tên người bấm xoá bên hệ thống khách (không bắt buộc); chỉ ghi vào nhật ký, Vault không kiểm chứng.</param>
+    public record ConnectorTrashRequest(string ExternalId, string Reason, string? RequestedBy = null);
 
     /// <summary>
-    /// Hệ thống khách đề nghị xoá tài liệu đã đẩy lên (theo <c>externalId</c> của họ). Chỉ tạo yêu cầu chờ duyệt: người duyệt
-    /// trong tenant (quản trị hoặc <c>role:doc-approver</c>) quyết định ở giao diện Vault; connector không tự xoá được.
+    /// Hệ thống khách xoá tài liệu đã đẩy lên (theo <c>externalId</c> của họ). Ai được bấm xoá do hệ thống khách quyết; Vault đưa tài liệu
+    /// (cả các phiên bản) vào thùng rác ngay, giữ 30 ngày và khôi phục được. Connector không xoá vĩnh viễn được.
     /// </summary>
     [HttpPost("~/api/connectors/{connectorId:long}/trash-requests")]
     public async Task<IActionResult> RequestTrash(long connectorId, [FromBody] ConnectorTrashRequest req, CancellationToken ct)
@@ -62,12 +65,16 @@ public class ConnectorsController(ISender sender, AuditRecorder audit) : Control
         var auth = await sender.Send(new AuthenticateConnectorApiKeyQuery(connectorId, Request.Headers[ApiKeyHeader].ToString()), ct);
         if (!auth.IsSuccess) return Unauthorized(IntegrationProblem.Connector());
 
-        var r = await sender.Send(new RequestDocumentTrashByExternalIdCommand(auth.Value, req.ExternalId, req.Reason), ct);
+        var r = await sender.Send(new TrashDocumentByExternalIdCommand(auth.Value, req.ExternalId, req.Reason), ct);
         if (!r.IsSuccess)
             return r.Error == TrashErrors.NotFound ? NotFound(new { error = r.Error }) : BadRequest(new { error = r.Error });
 
-        await audit.RecordAsync(RequestDocumentTrashByExternalIdCommandHandler.RequesterOf(connectorId), AuditActions.DocumentTrashRequest,
-            req.ExternalId, [], [r.Value], ct);
+        var by = req.RequestedBy?.Trim();
+        var detail = string.IsNullOrEmpty(by)
+            ? req.ExternalId
+            : $"{req.ExternalId} (bởi {(by.Length > MaxRequestedByLength ? by[..MaxRequestedByLength] : by)})";
+        await audit.RecordAsync(TrashDocumentByExternalIdCommandHandler.RequesterOf(connectorId), AuditActions.DocumentTrashApprove,
+            detail, [], [r.Value], ct);
         return Accepted(new { documentId = r.Value });
     }
 }
