@@ -32,21 +32,37 @@ public static class ChatPrompt
     /// Câu xã giao hiển nhiên (không dấu, chữ thường): khớp NGUYÊN câu mới tính, nên câu có thêm nội dung hỏi tài liệu
     /// ("xin chào, quy trình nghỉ phép?") không bao giờ khớp và vẫn đi tra cứu.
     /// </summary>
-    private static readonly HashSet<string> ObviousSmallTalk = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> ObviousSmallTalk = BuildObviousSmallTalk();
+
+    private const string GreetingReply = "Xin chào! Bạn muốn tra cứu tài liệu gì?";
+    private const string ThanksReply = "Không có gì! Cần tra cứu thêm tài liệu nào cứ hỏi mình nhé.";
+    private const string GoodbyeReply = "Tạm biệt! Khi cần tra cứu tài liệu cứ quay lại hỏi mình nhé.";
+    private const string AboutReply =
+        "Mình là trợ lý Knowledge Vault. Mình tra cứu giúp bạn trong các tài liệu nội bộ bạn được phép xem và dẫn nguồn cho câu trả lời. " +
+        "Bạn cứ hỏi, ví dụ: \"Quy trình xin nghỉ phép thế nào?\".";
+
+    private static Dictionary<string, string> BuildObviousSmallTalk()
     {
-        "xin chao", "chao", "chao ban", "xin chao ban", "hello", "hi", "hey", "alo",
-        "cam on", "cam on ban", "thanks", "thank you", "tam biet", "bye", "chao tam biet",
-        "ban la ai", "ban ten gi", "ban lam duoc gi", "ban giup duoc gi", "ban co the lam gi", "ban co the giup gi",
-        "huong dan su dung", "ban hoat dong the nao"
-    };
+        var replies = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Add(string reply, params string[] phrases) { foreach (var p in phrases) replies[p] = reply; }
+        Add(GreetingReply, "xin chao", "chao", "chao ban", "xin chao ban", "hello", "hi", "hey", "alo");
+        Add(ThanksReply, "cam on", "cam on ban", "thanks", "thank you");
+        Add(GoodbyeReply, "tam biet", "bye", "chao tam biet");
+        Add(AboutReply, "ban la ai", "ban ten gi", "ban lam duoc gi", "ban giup duoc gi", "ban co the lam gi", "ban co the giup gi",
+            "huong dan su dung", "ban hoat dong the nao");
+        return replies;
+    }
 
     /// <summary>Nhận ra câu xã giao hiển nhiên bằng danh sách cố định, không gọi model.</summary>
-    public static bool IsObviousSmallTalk(string question)
+    public static bool IsObviousSmallTalk(string question) => FixedReply(question) is not null;
+
+    /// <summary>Câu đáp có sẵn cho câu xã giao hiển nhiên (null nếu không phải): ổn định, tức thì, không gọi model.</summary>
+    public static string? FixedReply(string question)
     {
         var plain = TextNormalizer.RemoveDiacritics(question).ToLowerInvariant();
         var words = new string(plain.Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray())
             .Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         while (words.Count > 1 && Fillers.Contains(words[^1])) words.RemoveAt(words.Count - 1);
-        return ObviousSmallTalk.Contains(string.Join(' ', words));
+        return ObviousSmallTalk.GetValueOrDefault(string.Join(' ', words));
     }
 }

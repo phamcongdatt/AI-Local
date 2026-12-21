@@ -133,24 +133,13 @@ public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, 
         else foreach (var e in NotFoundEvents()) yield return e;
     }
 
+    /// <summary>Câu xã giao hiển nhiên: trả câu đáp có sẵn, không gọi model (nhanh, ổn định, không lẫn ngôn ngữ).</summary>
     private async IAsyncEnumerable<AskStreamEvent> SmallTalkAsync(AskStreamQuery request, [EnumeratorCancellation] CancellationToken ct)
     {
         await audit.RecordAsync(request.UserKey, AuditActions.Ask, request.Question, [], [], ct);
-        await foreach (var e in ChatReplyAsync(request.Question, request.History, ct)) yield return e;
-    }
-
-    private async IAsyncEnumerable<AskStreamEvent> ChatReplyAsync(string question, IReadOnlyList<ChatTurn>? history,
-        [EnumeratorCancellation] CancellationToken ct)
-    {
         yield return AskStreamEvent.OfMode(ChatMode);
         yield return AskStreamEvent.OfSources([]);
-        var replied = false;
-        await foreach (var token in chat.StreamAsync(ChatPrompt.BuildReply(question, history), ct))
-        {
-            replied = true;
-            yield return AskStreamEvent.OfToken(token);
-        }
-        if (!replied) yield return AskStreamEvent.OfToken(RagPrompt.NotFoundAnswer);
+        yield return AskStreamEvent.OfToken(ChatPrompt.FixedReply(request.Question)!);
         yield return AskStreamEvent.Done;
     }
 }

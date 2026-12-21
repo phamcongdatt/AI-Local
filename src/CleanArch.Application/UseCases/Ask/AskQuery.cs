@@ -58,7 +58,7 @@ public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditR
     private async Task<Result<AskAnswerDto>> SmallTalkAsync(AskQuery request, CancellationToken ct)
     {
         await audit.RecordAsync(request.UserKey, AuditActions.Ask, request.Question, [], [], ct);
-        return await ChatReplyAsync(request.Question, ct);
+        return Result<AskAnswerDto>.Success(new AskAnswerDto(ChatPrompt.FixedReply(request.Question)!, Found: false, [], IsChat: true));
     }
 
     private async Task<Result<AskAnswerDto>> ChatReplyAsync(string question, CancellationToken ct)

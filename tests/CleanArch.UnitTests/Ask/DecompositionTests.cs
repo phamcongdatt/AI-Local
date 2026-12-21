@@ -10,7 +10,11 @@ public class DecompositionTests
 {
     private static readonly string[] P = ["group:ke-toan"];
 
-    private const string TwoPartQuestion = "So sánh quy trình nghỉ phép và quy trình làm thêm giờ khác gì nhau";
+    // Nhiều ý nhưng luật không tách chắc chắn được (không có "và"/dấu "?" giữa câu) nên phải nhờ model.
+    private const string TwoPartQuestion = "Quy trình nghỉ phép gồm những bước nào, còn làm thêm giờ cần xin duyệt trước bao lâu";
+
+    // Luật tách được ngay: đúng một chữ "và" nối hai vế đủ dài.
+    private const string RuleQuestion = "So sánh quy trình nghỉ phép và quy trình làm thêm giờ khác gì nhau";
     private const string Split = "Quy trình nghỉ phép như thế nào\nQuy trình làm thêm giờ như thế nào";
     private const string LeaveText = "Quy trình nghỉ phép: nộp đơn trước ba ngày";
     private const string OvertimeText = "Quy trình làm thêm giờ: xin duyệt trước một ngày";
@@ -41,6 +45,31 @@ public class DecompositionTests
         Assert.Contains("xin duyệt", chat.Prompts[1]);
         Assert.Contains(TwoPartQuestion, chat.Prompts[1]); // trả lời theo câu hỏi gốc
     }
+
+    [Fact]
+    public async Task RuleSplit_GetsChunksForBothPartsWithoutCallingModelToSplit()
+    {
+        using var h = await TwoDocuments();
+        var chat = new ScriptedChatModel("Nghỉ phép [1], thêm giờ [2].");
+
+        var r = await new AskQueryHandler(h.Hybrid(Embedder()), chat, h.Audit(), new AskRetryPolicy())
+            .Handle(new AskQuery(RuleQuestion, P), default);
+
+        Assert.True(r.Value!.Found);
+        Assert.Equal(1, chat.Calls); // chỉ lần trả lời, không tốn lần gọi model để tách
+        Assert.Contains("nộp đơn", chat.Prompts[0]);
+        Assert.Contains("xin duyệt", chat.Prompts[0]);
+    }
+
+    [Theory]
+    [InlineData("So sánh quy trình nghỉ phép và quy trình làm thêm giờ khác gì nhau", 2)]
+    [InlineData("Nghỉ phép gửi đơn trước mấy ngày? Hạn nộp tờ khai thuế là ngày nào?", 2)]
+    [InlineData("Giờ làm việc của công ty là gì va quên mật khẩu VPN thì liên hệ ai?", 2)]
+    [InlineData("Thuế và phí áp dụng cho công ty là gì", 0)] // vế "Thuế" quá ngắn, không cắt
+    [InlineData("Quy trình A và B và C áp dụng cho nhân viên mới ra sao", 0)] // nhiều chữ "và": mơ hồ, để model quyết
+    [InlineData("Quy trình nghỉ phép gồm những bước nào", 0)]
+    public void SplitByRule_OnlySplitsWhenSure(string question, int expectedParts) =>
+        Assert.Equal(expectedParts, QuestionDecomposition.SplitByRule(question, 3).Count);
 
     [Fact]
     public async Task SimpleQuestion_DoesNotCallModelToDecompose()

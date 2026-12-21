@@ -32,6 +32,30 @@ public static partial class QuestionDecomposition
         return plain.Count(c => c == '?') >= 2 || plain.Contains(',') || MultiPartMarkers.Any(plain.Contains);
     }
 
+    /// <summary>Mỗi vế phải có ngần này từ trở lên mới coi là một ý riêng (tránh cắt "thuế và phí" thành hai mảnh vụn).</summary>
+    private const int MinWordsPerPart = 3;
+
+    /// <summary>
+    /// Tách theo luật, không gọi model: câu có từ 2 dấu "?" hoặc đúng một chữ "và" nối hai vế đủ dài.
+    /// Rỗng nếu không tách được chắc chắn (khi đó mới nhờ model).
+    /// </summary>
+    public static IReadOnlyList<string> SplitByRule(string question, int maxSubQuestions)
+    {
+        var byMark = question.Split('?', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (byMark.Length >= 2 && byMark.All(p => WordCount(p) >= MinWordsPerPart))
+            return byMark.Take(maxSubQuestions).Select(p => p + "?").ToList();
+
+        var asked = question.TrimEnd().EndsWith('?');
+        var halves = AndSeparator().Split(question.TrimEnd().TrimEnd('?'));
+        if (halves.Length != 2 || halves.Any(h => WordCount(h) < MinWordsPerPart)) return [];
+        return halves.Select(h => h.Trim() + (asked ? "?" : "")).ToList();
+    }
+
+    private static int WordCount(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s+(?:và|va)\s+", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex AndSeparator();
+
     public static IReadOnlyList<ChatTurn> Build(string question, int maxSubQuestions) =>
     [
         new ChatTurn(ChatTurnRole.System, SystemPrompt),
