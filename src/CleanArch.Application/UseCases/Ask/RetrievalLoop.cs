@@ -78,8 +78,13 @@ public static class RetrievalLoop
         budget.CancelAfter(policy.Budget);
         try
         {
-            var reply = await chat.CompleteAsync(QuestionDecomposition.Build(question, policy.MaxSubQuestions), budget.Token);
-            var subs = reply.IsSuccess ? QuestionDecomposition.Parse(reply.Value, question, policy.MaxSubQuestions) : [];
+            // Tách theo luật trước (không tốn lần gọi model); chỉ nhờ model khi luật không tách được chắc chắn.
+            var subs = QuestionDecomposition.SplitByRule(question, policy.MaxSubQuestions);
+            if (subs.Count < 2)
+            {
+                var reply = await chat.CompleteAsync(QuestionDecomposition.Build(question, policy.MaxSubQuestions), budget.Token);
+                subs = reply.IsSuccess ? QuestionDecomposition.Parse(reply.Value, question, policy.MaxSubQuestions) : [];
+            }
             if (subs.Count < 2) return null;
 
             var outcomes = new List<SearchOutcome>();

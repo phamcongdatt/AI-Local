@@ -60,20 +60,20 @@ public class ChatTests
         Assert.Equal(expected, ChatPrompt.IsObviousSmallTalk(question));
 
     [Fact]
-    public async Task Ask_ObviousSmallTalk_SkipsSearch_AndRepliesOnce()
+    public async Task Ask_ObviousSmallTalk_RepliesWithFixedAnswer_WithoutSearchOrModel()
     {
         using var h = new SearchHarness();
         await h.AddDocument("Quy chế", P, ("nội dung quy chế kế toán", [1, 0, 0]));
-        var chat = new ScriptedChat("Chào bạn!");
+        var chat = new ScriptedChat("không được dùng tới");
         var embedder = new FakeEmbedder();
 
         var r = await new AskQueryHandler(h.Hybrid(embedder), chat, h.Audit()).Handle(new AskQuery("xin chào", P), default);
 
         Assert.True(r.Value!.IsChat);
+        Assert.Equal(ChatPrompt.FixedReply("xin chào"), r.Value.Answer);
         Assert.Empty(r.Value.Sources);
         Assert.Equal(0, embedder.Calls);
-        Assert.Single(chat.Prompts);
-        Assert.DoesNotContain("nội dung quy chế kế toán", chat.Prompts[0]);
+        Assert.Empty(chat.Prompts); // không gọi model: nhanh và không lẫn ngôn ngữ
     }
 
     [Fact]
@@ -177,14 +177,14 @@ public class ChatTests
     {
         using var h = new SearchHarness();
         await h.AddDocument("Quy chế", P, ("nội dung quy chế kế toán", [1, 0, 0]));
-        var chat = new ScriptedChat("Chào bạn");
+        var chat = new ScriptedChat("không được dùng tới");
         var embedder = new FakeEmbedder();
 
         var events = await Collect(new AskStreamQueryHandler(h.Hybrid(embedder), chat, h.Audit()).Handle(new AskStreamQuery("cảm ơn", P), default));
 
-        Assert.Equal("mode", events[0].Type);
+        Assert.Equal(["mode", "sources", "token", "done"], events.Select(e => e.Type));
         Assert.Equal(0, embedder.Calls);
-        Assert.Single(chat.Prompts);
+        Assert.Empty(chat.Prompts); // câu đáp có sẵn, không gọi model
     }
 
     [Fact]
