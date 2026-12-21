@@ -12,9 +12,21 @@ public static class RetrievalLoop
 {
     /// <param name="RetriedWith">Câu truy vấn viết lại đã dùng ở vòng cuối (null nếu không tìm lại).</param>
     /// <param name="SubQuestions">Các câu con khi câu hỏi đã được tách (null nếu không tách).</param>
-    public record Result(SearchOutcome Outcome, string? RetriedWith, IReadOnlyList<string>? SubQuestions = null);
+    /// <param name="AgentQueries">Các câu agent đã tìm thêm (null nếu không chạy hoặc không cần tìm thêm).</param>
+    public record Result(SearchOutcome Outcome, string? RetriedWith, IReadOnlyList<string>? SubQuestions = null,
+        IReadOnlyList<string>? AgentQueries = null);
 
     public static async Task<Result> SearchAsync(HybridSearchService search, IChatModel chat, AskRetryPolicy? policy,
+        string question, IReadOnlyCollection<string> principals, SearchFilter filter, CancellationToken ct)
+    {
+        var result = await FirstPassAsync(search, chat, policy, question, principals, filter, ct);
+        if (!AgentLoop.ShouldRun(policy, question, result.Outcome)) return result;
+
+        var agent = await AgentLoop.ExtendAsync(search, chat, policy!, question, result.Outcome, principals, filter, ct);
+        return agent.Queries.Count == 0 ? result : result with { Outcome = agent.Outcome, AgentQueries = agent.Queries };
+    }
+
+    private static async Task<Result> FirstPassAsync(HybridSearchService search, IChatModel chat, AskRetryPolicy? policy,
         string question, IReadOnlyCollection<string> principals, SearchFilter filter, CancellationToken ct)
     {
         if (await DecomposedAsync(search, chat, policy, question, principals, filter, ct) is { } decomposed) return decomposed;
@@ -95,7 +107,7 @@ public static class RetrievalLoop
         return result;
     }
 
-    private static Task<SearchOutcome> Search(HybridSearchService search, string query,
+    internal static Task<SearchOutcome> Search(HybridSearchService search, string query,
         IReadOnlyCollection<string> principals, SearchFilter filter, int take, CancellationToken ct) =>
         search.SearchWithEvidenceAsync(query, principals, filter, take, ct,
             SearchPolicy.AskMaxChunksPerDocument, focusOnKeywordHits: true);

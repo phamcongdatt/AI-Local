@@ -48,6 +48,7 @@ public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, 
         var outcome = retrieval.Outcome;
         if (retrieval.RetriedWith is { } retriedWith) yield return AskStreamEvent.OfRewrite(retriedWith);
         if (retrieval.SubQuestions is { } subs) yield return AskStreamEvent.OfRewrite("Tách thành: " + string.Join(" | ", subs));
+        if (retrieval.AgentQueries is { } extra) yield return AskStreamEvent.OfRewrite("Tìm thêm: " + string.Join(" | ", extra));
         var hits = outcome.Hits;
 
         await audit.RecordAsync(request.UserKey, AuditActions.Ask, request.Question,
