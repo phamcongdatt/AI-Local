@@ -14,7 +14,7 @@ namespace CleanArch.Application.UseCases.Ask;
 public record AskStreamQuery(string Question, IReadOnlyCollection<string> Principals, SearchFilter? Filter = null, string? UserKey = null,
     IReadOnlyList<ChatTurn>? History = null) : IStreamRequest<AskStreamEvent>;
 
-public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, AuditRecorder audit)
+public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, AuditRecorder audit, AskRetryPolicy? retry = null)
     : IStreamRequestHandler<AskStreamQuery, AskStreamEvent>
 {
     public const string ChatMode = "chat";
@@ -44,8 +44,10 @@ public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, 
         }
 
         var principals = PrincipalNormalizer.NormalizeAll(request.Principals);
-        var outcome = await search.SearchWithEvidenceAsync(question, principals, request.Filter ?? SearchFilter.None,
-            SearchPolicy.AskContextChunks, ct, SearchPolicy.AskMaxChunksPerDocument, focusOnKeywordHits: true);
+        var retrieval = await RetrievalLoop.SearchAsync(search, chat, retry, question, principals, request.Filter ?? SearchFilter.None, ct);
+        var outcome = retrieval.Outcome;
+        if (retrieval.RetriedWith is { } retriedWith) yield return AskStreamEvent.OfRewrite(retriedWith);
+        if (retrieval.SubQuestions is { } subs) yield return AskStreamEvent.OfRewrite("Tách thành: " + string.Join(" | ", subs));
         var hits = outcome.Hits;
 
         await audit.RecordAsync(request.UserKey, AuditActions.Ask, request.Question,
