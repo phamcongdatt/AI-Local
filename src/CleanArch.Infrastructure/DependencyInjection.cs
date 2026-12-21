@@ -84,7 +84,9 @@ public static class DependencyInjection
             DecomposeEnabled = bool.TryParse(s["DecomposeEnabled"], out var decompose) ? decompose : d.DecomposeEnabled,
             MaxSubQuestions = int.TryParse(s["MaxSubQuestions"], out var subs) ? Math.Clamp(subs, 0, 4) : d.MaxSubQuestions,
             DecomposedContextChunks = d.DecomposedContextChunks,
-            ChunksPerSubQuestion = d.ChunksPerSubQuestion
+            ChunksPerSubQuestion = d.ChunksPerSubQuestion,
+            AgentEnabled = bool.TryParse(s["AgentEnabled"], out var agent) ? agent : d.AgentEnabled,
+            AgentMaxSteps = int.TryParse(s["AgentMaxSteps"], out var steps) ? Math.Clamp(steps, 0, 4) : d.AgentMaxSteps
         };
     }
 }

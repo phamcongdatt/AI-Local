@@ -30,4 +30,13 @@ public class AskRetryPolicy
 
     /// <summary>Số đoạn lấy cho mỗi câu con trước khi gộp.</summary>
     public int ChunksPerSubQuestion { get; init; } = 2;
+
+    /// <summary>
+    /// Bật vòng agent nhẹ: sau khi tìm, model tự đánh giá đủ chưa; thiếu thì nêu câu cần tìm thêm (cần <see cref="Enabled"/> cũng bật).
+    /// Mỗi vòng tốn một lần gọi model nên mặc định tắt.
+    /// </summary>
+    public bool AgentEnabled { get; init; }
+
+    /// <summary>Số vòng đánh giá và tìm thêm tối đa.</summary>
+    public int AgentMaxSteps { get; init; } = 3;
 }

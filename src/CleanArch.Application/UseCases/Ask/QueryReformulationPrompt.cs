@@ -21,10 +21,13 @@ public static class QueryReformulationPrompt
         return [new ChatTurn(ChatTurnRole.System, SystemPrompt), new ChatTurn(ChatTurnRole.User, text.ToString())];
     }
 
-    /// <summary>Câu truy vấn mới, hoặc null nếu model trả rỗng, giải thích, hoặc trùng câu đã thử.</summary>
+    /// <summary>Câu truy vấn mới, hoặc null nếu model trả rỗng, giải thích, trả lời luôn (câu khẳng định), hoặc trùng câu đã thử.</summary>
     public static string? Parse(string? output, IReadOnlyList<string> tried)
     {
         var line = QueryRewritePrompt.Parse(output, original: "");
-        return line.Length == 0 || tried.Contains(line, StringComparer.OrdinalIgnoreCase) ? null : line;
+        return line.Length == 0 || LooksLikeStatement(line) || tried.Contains(line, StringComparer.OrdinalIgnoreCase) ? null : line;
     }
+
+    /// <summary>Truy vấn hợp lệ là câu hỏi hoặc cụm từ; kết thúc bằng dấu chấm là model đã tự trả lời ("Thủ đô … là Paris.").</summary>
+    internal static bool LooksLikeStatement(string line) => line.EndsWith('.');
 }
