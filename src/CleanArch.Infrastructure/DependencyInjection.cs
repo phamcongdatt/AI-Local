@@ -1,4 +1,5 @@
 using CleanArch.Application.Interfaces;
+using CleanArch.Application.UseCases.Ask;
 using CleanArch.Domain.Common;
 using CleanArch.Infrastructure.Ai;
 using CleanArch.Infrastructure.BackgroundServices;
@@ -35,6 +36,7 @@ public static class DependencyInjection
             .ValidateDataAnnotations().ValidateOnStart();
         services.AddOptions<OcrOptions>().BindConfiguration(OcrOptions.SectionName)
             .ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton(AskRetryFrom(config));
         services.AddOllamaAi();
         services.AddSingleton<IFileStore, LocalFileStore>();
 
@@ -66,5 +68,23 @@ public static class DependencyInjection
             .AddDbContextCheck<AppDbContext>("database")
             .AddCheck<OllamaHealthCheck>("ollama");
         return services;
+    }
+
+    /// <summary>Đọc "Ask:Retry:*"; thiếu mục nào dùng mặc định (bật, 1 vòng thêm, tối đa 60 giây). Tắt nhanh bằng Ask__Retry__Enabled=false.</summary>
+    private static AskRetryPolicy AskRetryFrom(IConfiguration config)
+    {
+        var s = config.GetSection(AskRetryPolicy.ConfigSection);
+        var d = new AskRetryPolicy();
+        return new AskRetryPolicy
+        {
+            Enabled = bool.TryParse(s["Enabled"], out var enabled) ? enabled : d.Enabled,
+            MaxExtraRounds = int.TryParse(s["MaxExtraRounds"], out var rounds) ? Math.Clamp(rounds, 0, 3) : d.MaxExtraRounds,
+            Budget = int.TryParse(s["BudgetSeconds"], out var seconds) ? TimeSpan.FromSeconds(Math.Clamp(seconds, 5, 600)) : d.Budget,
+            MinTermsToRetry = d.MinTermsToRetry,
+            DecomposeEnabled = bool.TryParse(s["DecomposeEnabled"], out var decompose) ? decompose : d.DecomposeEnabled,
+            MaxSubQuestions = int.TryParse(s["MaxSubQuestions"], out var subs) ? Math.Clamp(subs, 0, 4) : d.MaxSubQuestions,
+            DecomposedContextChunks = d.DecomposedContextChunks,
+            ChunksPerSubQuestion = d.ChunksPerSubQuestion
+        };
     }
 }

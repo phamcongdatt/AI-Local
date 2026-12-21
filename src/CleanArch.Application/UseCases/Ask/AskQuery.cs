@@ -17,7 +17,7 @@ public class AskQueryValidator : AbstractValidator<AskQuery>
     public AskQueryValidator() => RuleFor(x => x.Question).NotEmpty().MaximumLength(RagPrompt.MaxQuestionLength);
 }
 
-public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditRecorder audit) : IRequestHandler<AskQuery, Result<AskAnswerDto>>
+public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditRecorder audit, AskRetryPolicy? retry = null) : IRequestHandler<AskQuery, Result<AskAnswerDto>>
 {
     public async Task<Result<AskAnswerDto>> Handle(AskQuery request, CancellationToken ct)
     {
@@ -25,8 +25,8 @@ public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditR
         if (ChatPrompt.IsObviousSmallTalk(request.Question)) return await SmallTalkAsync(request, ct);
 
         var principals = PrincipalNormalizer.NormalizeAll(request.Principals);
-        var outcome = await search.SearchWithEvidenceAsync(request.Question, principals, request.Filter ?? SearchFilter.None,
-            SearchPolicy.AskContextChunks, ct, SearchPolicy.AskMaxChunksPerDocument, focusOnKeywordHits: true);
+        var outcome = (await RetrievalLoop.SearchAsync(search, chat, retry, request.Question, principals,
+            request.Filter ?? SearchFilter.None, ct)).Outcome;
         var hits = outcome.Hits;
 
         await audit.RecordAsync(request.UserKey, AuditActions.Ask, request.Question,
