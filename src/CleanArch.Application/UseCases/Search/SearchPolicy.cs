@@ -24,8 +24,11 @@ public static class SearchPolicy
     public const double StrongKeywordCoverage = 0.6;
 
     /// <summary>Tối đa số đoạn của cùng một tài liệu đưa vào prompt RAG, để câu hỏi chung (vd "lương") lấy được nhiều tài liệu liên quan.</summary>
-    public const int AskMaxChunksPerDocument = 2;
+    public const int AskMaxChunksPerDocument = 3;
 
     /// <summary>Số đoạn đưa vào prompt RAG.</summary>
     public const int AskContextChunks = 3;
+
+    /// <summary>Trọng số của tìm từ khoá so với tìm theo nghĩa khi hỏi đáp.</summary>
+    public const double AskKeywordWeight = 0.3;
 }

@@ -39,8 +39,10 @@ public class EfChunkSearch(AppDbContext db, ITenantContext? tenant = null) : ICh
             .Select(c =>
             {
                 // Người dùng biết tên tài liệu hơn nội dung bên trong, nên tiêu đề cũng được tính như nội dung.
-                var plainText = TextNormalizer.RemoveDiacritics(c.Title + " " + c.Text).ToLowerInvariant();
-                return (Chunk: c, Matched: plainTerms.Count(t => plainText.Contains(t, StringComparison.Ordinal)));
+                var plainTitle = TextNormalizer.RemoveDiacritics(c.Title).ToLowerInvariant();
+                var plainText = TextNormalizer.RemoveDiacritics(c.Text).ToLowerInvariant();
+                return (Chunk: c, Matched: plainTerms.Count(t =>
+                    plainTitle.Contains(t, StringComparison.Ordinal) || TextNormalizer.ContainsWord(plainText, t)));
             })
             .Where(x => x.Matched > 0)
             .OrderByDescending(x => x.Matched).ThenBy(x => x.Chunk.DocumentId).ThenBy(x => x.Chunk.Ordinal)

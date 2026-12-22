@@ -86,4 +86,34 @@ public class OllamaAiTests
         await foreach (var t in model.StreamAsync([new ChatTurn(ChatTurnRole.User, "hi")])) parts.Add(t);
         Assert.Equal("Xin chào", string.Concat(parts));
     }
+
+    private sealed class CaptureHandler : HttpMessageHandler
+    {
+        public string? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Body = await request.Content!.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"model\":\"m\",\"message\":{\"role\":\"assistant\",\"content\":\"ok\"},\"done\":true}\n")
+            };
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Chat_SendsThinkingDisabledToOllama(bool stream)
+    {
+        var handler = new CaptureHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama/") };
+        var model = new OllamaChatModel(new OllamaSharp.OllamaApiClient(http, "m"), NullLogger<OllamaChatModel>.Instance);
+        ChatTurn[] turns = [new ChatTurn(ChatTurnRole.User, "hi")];
+
+        if (stream) await foreach (var _ in model.StreamAsync(turns)) { }
+        else await model.CompleteAsync(turns);
+
+        Assert.Contains("\"think\":false", handler.Body);
+    }
 }

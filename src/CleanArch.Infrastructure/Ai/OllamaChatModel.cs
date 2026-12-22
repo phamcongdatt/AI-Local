@@ -11,7 +11,12 @@ public class OllamaChatModel(IChatClient client, ILogger<OllamaChatModel> logger
     /// <summary>Nhiệt độ thấp để model ít chọn token hiếm, tránh chèn chữ Hán/Hàn/Nhật giữa câu tiếng Việt.</summary>
     private const float Temperature = 0.2f;
 
-    private static readonly ChatOptions Options = new() { Temperature = Temperature };
+    /// <summary>
+    /// Tắt chế độ "suy nghĩ" của Ollama: model loại này (vd Qwen3.5) mặc định viết nháp hàng nghìn token trước khi trả lời,
+    /// trên CPU mất vài phút mỗi câu; hỏi đáp dựa trên đoạn trích không cần đến nó.
+    /// </summary>
+    private static readonly ChatOptions Options =
+        new() { Temperature = Temperature, AdditionalProperties = new() { ["think"] = false } };
 
     public async Task<Result<string>> CompleteAsync(IReadOnlyList<ChatTurn> messages, CancellationToken ct = default)
     {

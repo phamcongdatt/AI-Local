@@ -12,6 +12,9 @@ namespace CleanArch.Infrastructure.Extraction;
 /// </summary>
 public partial class TextChunker(IOptions<ChunkingOptions> options) : IChunker
 {
+    /// <summary>Mục ngắn hơn ngưỡng này được gộp với mục sau, tránh đoạn vụn chỉ có tiêu đề.</summary>
+    private const int MinSectionWords = 40;
+
     private readonly int _targetWords = Math.Max(1, (int)(options.Value.TargetTokens / options.Value.TokensPerWord));
     private readonly int _overlapWords = (int)(options.Value.TargetTokens / options.Value.TokensPerWord
                                                * options.Value.OverlapPercent / 100.0);
@@ -38,11 +41,14 @@ public partial class TextChunker(IOptions<ChunkingOptions> options) : IChunker
         foreach (var segment in Segments(pageText))
         {
             var words = CountWords(segment);
-            if (currentWords > 0 && currentWords + carry.Length + words > _targetWords)
+            var newSection = currentWords >= MinSectionWords && SectionHeading().IsMatch(segment);
+            var full = currentWords > 0 && currentWords + carry.Length + words > _targetWords;
+            if (newSection || full)
             {
                 var text = Compose(carry, current);
                 yield return text;
-                carry = TailWords(text, _overlapWords);
+                // Sang mục mới thì không chồng lặp, để đoạn không lẫn hai chủ đề.
+                carry = newSection ? [] : TailWords(text, _overlapWords);
                 current.Clear();
                 currentWords = 0;
             }
@@ -103,6 +109,9 @@ public partial class TextChunker(IOptions<ChunkingOptions> options) : IChunker
         }
         return count;
     }
+
+    [GeneratedRegex(@"^((Chương|CHƯƠNG|Mục|MỤC|Điều|ĐIỀU|Phần|PHẦN|Phụ lục|PHỤ LỤC|Câu)\s+(\d+|[IVXLC]+)\b|[IVX]+\.\s|Sheet:)")]
+    private static partial Regex SectionHeading();
 
     [GeneratedRegex(@"\r?\n\s*\r?\n")]
     private static partial Regex ParagraphSplit();

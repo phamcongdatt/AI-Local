@@ -14,7 +14,7 @@ public class HybridSearchService(IChunkSearch chunkSearch, IEmbedder embedder)
     /// <summary>Như <see cref="SearchAsync"/> nhưng kèm bằng chứng câu hỏi có nhắm vào tài liệu hay không.</summary>
     public async Task<SearchOutcome> SearchWithEvidenceAsync(string query,
         IReadOnlyCollection<string> principals, SearchFilter filter, int take, CancellationToken ct,
-        int? maxPerDocument = null, bool focusOnKeywordHits = false)
+        int? maxPerDocument = null, bool forAnswer = false)
     {
         if (principals.Count == 0 || string.IsNullOrWhiteSpace(query)) return new SearchOutcome([], false);
 
@@ -22,52 +22,20 @@ public class HybridSearchService(IChunkSearch chunkSearch, IEmbedder embedder)
             .Concat(TextNormalizer.JoinSingleDigits(query)).Distinct().ToList();
         var keyword = await chunkSearch.KeywordSearchAsync(principals, terms, filter, SearchPolicy.CandidatesPerSource, ct);
         var semantic = await SemanticAsync(query, principals, filter, ct);
-        var titleHits = new List<ChunkHit>();
-        if (focusOnKeywordHits)
-        {
-            keyword = KeepBestKeywordHits(keyword, terms.Count);
-            semantic = DropWeakSemantic(keyword, semantic);
-            titleHits = keyword.Where(h => TitleContainsAny(h.DocumentTitle, terms)).ToList();
-        }
-
         var byId = new Dictionary<long, ChunkHit>();
         foreach (var hit in keyword.Concat(semantic)) byId.TryAdd(hit.ChunkId, hit);
 
+        // Hỏi đáp: nghĩa chọn chính, từ khoá chỉ cộng thêm điểm và không loại đoạn nào.
+        IReadOnlyList<double>? weights = forAnswer ? [SearchPolicy.AskKeywordWeight, 1.0] : null;
+
         var hits = ReciprocalRankFusion
-            .Fuse([keyword.Select(h => h.ChunkId).ToList(), semantic.Select(h => h.ChunkId).ToList(),
-                // Hỏi theo chủ đề/tên tài liệu: đoạn thuộc tài liệu có tên khớp được ưu tiên (tính hai lần).
-                titleHits.Select(h => h.ChunkId).ToList(), titleHits.Select(h => h.ChunkId).ToList()])
+            .Fuse([keyword.Select(h => h.ChunkId).ToList(), semantic.Select(h => h.ChunkId).ToList()], weights: weights)
             .Select(x => byId[x.Id] with { Score = x.Score })
             .ToList();
         hits = PreferNewestDuplicate(hits);
         if (maxPerDocument is { } cap) hits = LimitPerDocument(hits, cap);
         hits = hits.Take(take).ToList();
         return new SearchOutcome(hits, IsStrongEvidence(keyword, semantic, terms.Count));
-    }
-
-    /// <summary>Khi câu hỏi có từ 2 từ khoá thật trở lên, chỉ giữ đoạn khớp nhiều từ nhất; đoạn khớp lẻ tẻ một từ chung chỉ gây nhiễu.</summary>
-    private static IReadOnlyList<ChunkHit> KeepBestKeywordHits(IReadOnlyList<ChunkHit> keyword, int termCount)
-    {
-        if (keyword.Count == 0 || keyword[0].Score * termCount < SearchPolicy.StrongKeywordMinTerms - 0.5) return keyword;
-        var best = keyword[0].Score;
-        return keyword.Where(h => h.Score >= best - 1e-9).ToList();
-    }
-
-    private static bool TitleContainsAny(string title, IReadOnlyList<string> terms)
-    {
-        var plainTitle = TextNormalizer.RemoveDiacritics(title).ToLowerInvariant();
-        return terms.Any(t => plainTitle.Contains(TextNormalizer.RemoveDiacritics(t).ToLowerInvariant(), StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Khi đã có đoạn trúng từ khoá, bỏ các đoạn chỉ "na ná nghĩa" (cosine dưới ngưỡng mạnh) để không làm nhiễu prompt.
-    /// Không có đoạn trúng từ khoá nào thì giữ nguyên, tìm ngữ nghĩa vẫn là phương án dự phòng.
-    /// </summary>
-    private static IReadOnlyList<ChunkHit> DropWeakSemantic(IReadOnlyList<ChunkHit> keyword, IReadOnlyList<ChunkHit> semantic)
-    {
-        if (keyword.Count == 0) return semantic;
-        var keywordIds = keyword.Select(h => h.ChunkId).ToHashSet();
-        return semantic.Where(h => keywordIds.Contains(h.ChunkId) || h.Score >= SearchPolicy.StrongSemanticScore).ToList();
     }
 
     /// <summary>

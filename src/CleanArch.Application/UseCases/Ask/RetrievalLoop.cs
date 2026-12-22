@@ -115,7 +115,7 @@ public static class RetrievalLoop
     internal static Task<SearchOutcome> Search(HybridSearchService search, string query,
         IReadOnlyCollection<string> principals, SearchFilter filter, int take, CancellationToken ct) =>
         search.SearchWithEvidenceAsync(query, principals, filter, take, ct,
-            SearchPolicy.AskMaxChunksPerDocument, focusOnKeywordHits: true);
+            SearchPolicy.AskMaxChunksPerDocument, forAnswer: true);
 
     /// <summary>Gộp hai lần tìm, loại trùng; lần có bằng chứng mạnh xếp trước.</summary>
     private static SearchOutcome Merge(SearchOutcome first, SearchOutcome second)
