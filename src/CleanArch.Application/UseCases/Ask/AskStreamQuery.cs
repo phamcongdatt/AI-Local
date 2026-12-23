@@ -14,7 +14,8 @@ namespace CleanArch.Application.UseCases.Ask;
 public record AskStreamQuery(string Question, IReadOnlyCollection<string> Principals, SearchFilter? Filter = null, string? UserKey = null,
     IReadOnlyList<ChatTurn>? History = null) : IStreamRequest<AskStreamEvent>;
 
-public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, AuditRecorder audit, AskRetryPolicy? retry = null)
+public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, AuditRecorder audit, AskRetryPolicy? retry = null,
+    ContextCompressor? compressor = null)
     : IStreamRequestHandler<AskStreamQuery, AskStreamEvent>
 {
     public const string ChatMode = "chat";
@@ -62,10 +63,11 @@ public class AskStreamQueryHandler(HybridSearchService search, IChatModel chat, 
         }
 
         yield return AskStreamEvent.OfSources(RagPrompt.ToSources(hits));
+        var context = compressor is null ? hits : await compressor.CompressAsync(question, hits, ct);
         var answer = new StringBuilder();
         var pending = new StringBuilder();
         var decided = false;
-        await foreach (var token in chat.StreamAsync(RagPrompt.Build(question, hits), ct))
+        await foreach (var token in chat.StreamAsync(RagPrompt.Build(question, context), ct))
         {
             answer.Append(token);
             if (decided)

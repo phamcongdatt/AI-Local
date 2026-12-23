@@ -1,6 +1,4 @@
-# Bản Ollama cho máy KHÔNG có GPU NVIDIA: bỏ thư viện CUDA (~4 GB) khỏi image gốc.
 # Build: docker build --pull -t kv-ollama:cpu docker/ollama
-# Dùng: đặt OLLAMA_IMAGE=kv-ollama:cpu trong .env. Máy có GPU NVIDIA thì không đặt, giữ image gốc.
 FROM ollama/ollama:latest AS full
 RUN rm -rf /usr/lib/ollama/cuda_* /usr/lib/ollama/mlx_cuda_*
 
