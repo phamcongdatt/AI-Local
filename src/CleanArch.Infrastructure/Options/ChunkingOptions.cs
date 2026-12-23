@@ -8,7 +8,7 @@ public class ChunkingOptions
 
     /// <summary>Kích thước đoạn mục tiêu, tính theo token ước lượng.</summary>
     [Range(50, 4000)]
-    public int TargetTokens { get; set; } = 500;
+    public int TargetTokens { get; set; } = 200;
 
     /// <summary>Phần trăm chồng lặp giữa hai đoạn liên tiếp.</summary>
     [Range(0, 50)]

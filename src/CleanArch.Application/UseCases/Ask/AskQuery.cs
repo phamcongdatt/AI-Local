@@ -17,7 +17,8 @@ public class AskQueryValidator : AbstractValidator<AskQuery>
     public AskQueryValidator() => RuleFor(x => x.Question).NotEmpty().MaximumLength(RagPrompt.MaxQuestionLength);
 }
 
-public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditRecorder audit, AskRetryPolicy? retry = null) : IRequestHandler<AskQuery, Result<AskAnswerDto>>
+public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditRecorder audit, AskRetryPolicy? retry = null,
+    ContextCompressor? compressor = null) : IRequestHandler<AskQuery, Result<AskAnswerDto>>
 {
     public async Task<Result<AskAnswerDto>> Handle(AskQuery request, CancellationToken ct)
     {
@@ -36,7 +37,8 @@ public class AskQueryHandler(HybridSearchService search, IChatModel chat, AuditR
         // đoạn trích: xã giao thì đáp ngắn, hỏi thông tin tài liệu thì model trả đúng câu "không tìm thấy".
         if (hits.Count == 0) return await NoDocumentsReplyAsync(request.Question, ct);
 
-        var completed = await chat.CompleteAsync(RagPrompt.Build(request.Question, hits), ct);
+        var context = compressor is null ? hits : await compressor.CompressAsync(request.Question, hits, ct);
+        var completed = await chat.CompleteAsync(RagPrompt.Build(request.Question, context), ct);
         if (!completed.IsSuccess)
             return Result<AskAnswerDto>.Failure("Không thể tạo câu trả lời lúc này. Vui lòng thử lại sau.");
 

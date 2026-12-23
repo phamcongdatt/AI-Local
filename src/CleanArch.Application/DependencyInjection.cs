@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<UseCases.Search.HybridSearchService>();
+        services.AddScoped<UseCases.Ask.ContextCompressor>();
         services.AddScoped<UseCases.Audit.AuditRecorder>();
         services.AddScoped<UseCases.Folders.FolderService>();
         return services;

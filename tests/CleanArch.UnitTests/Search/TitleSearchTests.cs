@@ -61,7 +61,7 @@ public class WeakSemanticTests
     private static readonly string[] P = ["role:all-staff"];
 
     [Fact]
-    public async Task Ask_DropsSemanticOnlyChunksWhenKeywordHitsExist()
+    public async Task Ask_KeepsSemanticOnlyChunksWhenKeywordHitsExist()
     {
         using var h = new SearchHarness();
         await h.AddDocument("BangLuong", P, ("lương tháng 10", [0, 1, 0]));
@@ -69,9 +69,9 @@ public class WeakSemanticTests
 
         var embedder = new FakeEmbedder(_ => [0, 1, 0]);
         var plain = await h.Hybrid(embedder).SearchWithEvidenceAsync("lương", P, SearchFilter.None, 5, default);
-        var filtered = await h.Hybrid(embedder).SearchWithEvidenceAsync("lương", P, SearchFilter.None, 5, default, focusOnKeywordHits: true);
+        var filtered = await h.Hybrid(embedder).SearchWithEvidenceAsync("lương", P, SearchFilter.None, 5, default, forAnswer: true);
 
         Assert.Equal(2, plain.Hits.Count);
-        Assert.Equal(["BangLuong"], filtered.Hits.Select(x => x.DocumentTitle));
+        Assert.Equal(["BangLuong", "KeHoach"], filtered.Hits.Select(x => x.DocumentTitle));
     }
 }

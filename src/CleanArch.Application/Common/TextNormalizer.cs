@@ -55,10 +55,14 @@ public static partial class TextNormalizer
         "nay", "anh", "chi", "em", "oi", "gi", "hoi"
     };
 
+    /// <summary>Từ đệm, so cả dấu để không bỏ nhầm "thi" (đua) hay "sao" (chép).</summary>
+    private static readonly HashSet<string> FillerWords = new(StringComparer.Ordinal) { "thì", "sao", "vậy" };
+
     /// <summary>Bỏ từ hỏi chung chung; nếu câu chỉ toàn từ chung thì giữ nguyên để vẫn tìm được gì đó.</summary>
     public static IReadOnlyList<string> WithoutGenericTerms(IReadOnlyList<string> terms)
     {
-        var specific = terms.Where(t => !GenericTerms.Contains(RemoveDiacritics(t).ToLowerInvariant())).ToList();
+        var specific = terms.Where(t => !FillerWords.Contains(t)
+            && !GenericTerms.Contains(RemoveDiacritics(t).ToLowerInvariant())).ToList();
         return specific.Count > 0 ? specific : terms;
     }
 
@@ -73,6 +77,30 @@ public static partial class TextNormalizer
 
     [GeneratedRegex(@"(?<![\p{L}\d])(\p{L}{2,})\s+(\d)(?![\p{L}\d])")]
     private static partial Regex SingleDigitAfterWord();
+
+    /// <summary>
+    /// Từ có xuất hiện nguyên vẹn trong văn bản không ("ai" không khớp trong "hai"). Chữ và số tính là hai phần riêng
+    /// nên "hsk" vẫn khớp "hsk1". Chữ Hán viết liền nên giữ cách khớp chuỗi con.
+    /// </summary>
+    public static bool ContainsWord(string text, string term)
+    {
+        if (term.Length == 0) return false;
+        if (term.Any(IsCjk)) return text.Contains(term, StringComparison.Ordinal);
+
+        for (var i = text.IndexOf(term, StringComparison.Ordinal); i >= 0;
+             i = text.IndexOf(term, i + 1, StringComparison.Ordinal))
+        {
+            var end = i + term.Length;
+            if ((i == 0 || !SameWord(text[i - 1], term[0])) && (end == text.Length || !SameWord(term[^1], text[end])))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsCjk(char c) => c is >= '\u3400' and <= '\u9FFF';
+
+    private static bool SameWord(char a, char b) =>
+        (char.IsLetter(a) && char.IsLetter(b) && !IsCjk(a) && !IsCjk(b)) || (char.IsDigit(a) && char.IsDigit(b));
 
     private static bool IsMeaningful(string raw) =>
         raw.Length >= MinTermLength

@@ -75,6 +75,15 @@ public class TextChunkerTests
     }
 
     [Fact]
+    public void NewSection_StartsNewChunk_WithoutOverlap()
+    {
+        var chunks = Create().Chunk([new ExtractedPage(1, $"Điều 1. {Words(50, "a")}\n\nĐiều 2. {Words(20, "b")}")]);
+
+        Assert.Equal(2, chunks.Count);
+        Assert.StartsWith("Điều 2.", chunks[1].Text);
+    }
+
+    [Fact]
     public void EmptyOrWhitespacePages_AreSkipped_AndOrdinalStaysContinuous()
     {
         var chunks = Create().Chunk([

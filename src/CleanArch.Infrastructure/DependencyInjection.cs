@@ -37,6 +37,10 @@ public static class DependencyInjection
         services.AddOptions<OcrOptions>().BindConfiguration(OcrOptions.SectionName)
             .ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton(AskRetryFrom(config));
+        services.AddSingleton(new AskCompressionPolicy
+        {
+            Enabled = bool.TryParse(config[$"{AskCompressionPolicy.ConfigSection}:Enabled"], out var compress) && compress
+        });
         services.AddOllamaAi();
         services.AddSingleton<IFileStore, LocalFileStore>();
 
